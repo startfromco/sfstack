@@ -21,7 +21,7 @@ npx skills update
 
 | Skill | Description |
 | ----- | ----------- |
-| _None yet_ | |
+| [file-ticket](skills/file-ticket/SKILL.md) | File a GitHub issue from one line and a screenshot, following the repo's tracker and triage-label docs; report on all open issues and close the merged ones. |
 
 ## Add a skill
 
