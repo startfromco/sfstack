@@ -21,7 +21,7 @@ npx skills update
 
 | Skill | Description |
 | ----- | ----------- |
-| _None yet_ | |
+| [app-icon](skills/app-icon/SKILL.md) | Design, build and install a macOS app icon from an SVG: variants, `.icns`, Dock-size previews, install and revert. Flat, 12px grid, reads at Dock size. |
 
 ## Add a skill
 
