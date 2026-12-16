@@ -1,0 +1,34 @@
+# sfstack
+
+Start From Skills: agent skills from StartFromCo, installable with the [skills](https://skills.sh) CLI.
+
+[![skills.sh](https://skills.sh/b/startfromco/sfstack)](https://skills.sh/startfromco/sfstack)
+
+## Install
+
+```bash
+# Pick skills from this repo interactively
+npx skills add startfromco/sfstack
+
+# Install one skill into a specific agent
+npx skills add startfromco/sfstack --skill <skill-name> -a claude-code
+
+# Update installed skills
+npx skills update
+```
+
+## Skills
+
+| Skill | Description |
+| ----- | ----------- |
+| _None yet_ | |
+
+## Add a skill
+
+1. Copy `skills/_template/` to `skills/<skill-name>/`. The folder name should match the skill name.
+2. In `SKILL.md`, set `name` (lowercase, hyphens allowed, unique in this repo) and `description` (what it does and when to use it). Remove `metadata.internal`.
+3. Put any scripts or reference files the skill uses next to its `SKILL.md`.
+4. Add the skill to the table above. To group skills on the skills.sh page, add a group to `groupings` in `skills.sh.json`.
+5. Test locally: `npx skills add ./skills --list`.
+
+The repo appears on skills.sh after the first `npx skills add startfromco/sfstack` run with telemetry on. There is no submission step.
