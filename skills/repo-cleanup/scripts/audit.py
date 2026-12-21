@@ -62,28 +62,47 @@ def is_ancestor(a, b):
     return subprocess.run(["git", "merge-base", "--is-ancestor", a, b]).returncode == 0
 
 
-def squash_merged(ref, base):
-    """True if ref's whole diff already landed on base as one squash or rebase.
+def probe_commit(tree, parent):
+    # commit-tree needs an identity; give it one so the audit works where git has none configured.
+    return git("-c", "user.name=repo-audit", "-c", "user.email=repo-audit@localhost",
+               "commit-tree", tree, "-p", parent, "-m", "squash-probe")
+
+
+def squash_state(ref, base):
+    """Did ref's whole diff land on base as a squash or rebase? "merged", "reverted" or None.
 
     Builds a throwaway commit holding ref's tree on top of the merge base (one
     commit = the squash), then asks `git cherry` whether base has a patch-equal
-    commit. Also true when every commit of ref was rebased onto base one by one.
+    commit. Also counts when every commit of ref was rebased onto base one by one.
+    `git cherry` only proves the change landed once, so then check it is still there.
     """
     mb = git("merge-base", base, ref, check=False)
     if not mb:
-        return False
-    tree = git("rev-parse", f"{ref}^{{tree}}")
-    if tree == git("rev-parse", f"{mb}^{{tree}}"):
-        return False  # empty branch: nothing to compare
-    tmp = git("commit-tree", tree, "-p", mb, "-m", "squash-probe")
-    if (git("cherry", base, tmp, check=False) or "").startswith("-"):
-        return True
-    # Per-commit fallback (rebase merges). `git cherry` skips merge commits, and a
-    # merge commit can carry content of its own, so only trust it without them.
-    if git("rev-list", "--merges", f"{base}..{ref}", check=False):
-        return False
-    lines = (git("cherry", base, ref, check=False) or "").splitlines()
-    return bool(lines) and all(l.startswith("-") for l in lines)
+        return None
+    tree, mb_tree = git("rev-parse", f"{ref}^{{tree}}"), git("rev-parse", f"{mb}^{{tree}}")
+    if tree == mb_tree:
+        return None  # empty branch: nothing to compare
+    squash = probe_commit(tree, mb)
+    if not (git("cherry", base, squash, check=False) or "").startswith("-"):
+        # Per-commit fallback (rebase merges). `git cherry` skips merge commits, and a
+        # merge commit can carry content of its own, so only trust it without them.
+        if git("rev-list", "--merges", f"{base}..{ref}", check=False):
+            return None
+        lines = (git("cherry", base, ref, check=False) or "").splitlines()
+        if not lines or not all(l.startswith("-") for l in lines):
+            return None
+    # Still there? Merging ref again must change nothing.
+    merged = git("merge-tree", "--write-tree", base, ref, check=False)
+    if merged:
+        return "merged" if merged == git("rev-parse", f"{base}^{{tree}}") else "reverted"
+    # Conflict: base edited the same lines later (or git < 2.38). Look for a commit that undoes the squash.
+    undo = probe_commit(mb_tree, squash)
+    lines = (git("cherry", base, undo, check=False) or "").splitlines()
+    return "reverted" if f"- {undo}" in lines else "merged"
+
+
+def squash_merged(ref, base):
+    return squash_state(ref, base) == "merged"
 
 
 def url_parts(url):
@@ -233,10 +252,12 @@ def main():
             bucket, why = "keep", "open PR " + ", ".join(f"#{x['number']}" for x in open_prs)
         elif is_ancestor(ref, base):
             bucket, why = "delete: merged", f"tip is in {default}"
+        elif (state := squash_state(ref, base)) == "reverted":
+            bucket, why = "ask", f"landed in {default}, but {default} no longer has all of it (reverted or removed since)"
         elif last and last["state"] == "MERGED" and last["headRefOid"] == sha:
             into = "" if last["baseRefName"] == default else f" into `{last['baseRefName']}`"
             bucket, why = "delete: merged", f"PR #{last['number']} merged{into} at this exact tip"
-        elif squash_merged(ref, base):
+        elif state == "merged":
             bucket, why = "delete: merged", f"changes already in {default} (squash/rebase, patch-equal)"
         elif last and last["state"] == "MERGED":
             n = git("rev-list", "--count", f"{last['headRefOid']}..{ref}", check=False) or "?"
@@ -276,21 +297,23 @@ def main():
                                 f"branch merged into {default}" + ("; HAS UNCOMMITTED CHANGES" if dirty else "")))
             else:
                 wt_rows.append(("keep", kv["worktree"], br or "(detached)", "branch not merged"))
-    fmt = "%(refname:short)\t%(upstream:short)\t%(upstream:track)\t%(committerdate:iso-strict)"
+    fmt = "%(refname:short)\t%(objectname)\t%(upstream:short)\t%(upstream:track)\t%(committerdate:iso-strict)"
     for line in git("for-each-ref", "refs/heads", f"--format={fmt}").splitlines():
-        name, up, track, date = line.split("\t")
+        name, sha, up, track, date = line.split("\t")
         if name == default:
             continue
         age = age_days(date)
         unpushed = git("rev-list", "--count", f"{up}..{name}", check=False) if up and "gone" not in track else None
-        merged = is_ancestor(name, base) or squash_merged(name, base)
+        state = "merged" if is_ancestor(name, base) else squash_state(name, base)
         note = []
         if name == current:
             note.append("checked out here")
         if name in wt_branches:
             note.append(f"checked out in worktree {wt_branches[name]}")
-        if merged:
+        if state == "merged":
             bucket, why = "delete: merged", f"in {default}"
+        elif state == "reverted":
+            bucket, why = "ask", f"landed in {default}, but {default} no longer has all of it (reverted or removed since)"
         elif "gone" in track:
             bucket, why = "ask", "upstream deleted, but changes NOT in " + default
         elif not up:
@@ -301,9 +324,9 @@ def main():
             bucket, why = "keep", "tracks a live remote branch"
         if note and bucket != "keep":
             why += "; " + "; ".join(note) + " (switch away / remove worktree first)"
-        rows.append((bucket, f"`{name}`", up or "-", track or "-", f"{age}d", why))
+        rows.append((bucket, f"`{name}`", sha[:9], up or "-", track or "-", f"{age}d", why))
     rows.sort(key=lambda r: r[0])
-    table("Local branches", ["bucket", "branch", "upstream", "track", "last commit", "evidence"], rows)
+    table("Local branches", ["bucket", "branch", "tip", "upstream", "track", "last commit", "evidence"], rows)
     table("Worktrees", ["bucket", "path", "branch", "evidence"], wt_rows)
 
     # ---------- open PRs ----------
@@ -331,11 +354,12 @@ def main():
             flags.append(pr["reviewDecision"].lower())
         head_ref = f"{R}/{pr['headRefName']}"
         pr_base = f"{R}/{pr['baseRefName']}"
-        landed = False
+        landed = reverted = False
         if not pr["isCrossRepository"] and git("rev-parse", "--verify", "-q", head_ref, check=False):
             # Judge against the PR's own base: a backport into release/* has not landed just because main has it.
             if git("rev-parse", "--verify", "-q", pr_base, check=False):
-                landed = is_ancestor(head_ref, pr_base) or squash_merged(head_ref, pr_base)
+                state = "merged" if is_ancestor(head_ref, pr_base) else squash_state(head_ref, pr_base)
+                landed, reverted = state == "merged", state == "reverted"
         elif not pr["isCrossRepository"]:
             flags.append("head branch deleted")
         dupes = [x["number"] for x in by_head.get(pr["headRefName"], []) if x["state"] == "MERGED"] \
@@ -344,6 +368,8 @@ def main():
                              for m in closing.get(i["number"], []) if by_num[m]["mergedAt"]})
         if landed:
             bucket, why = "close: landed", f"its changes are already in its base `{pr['baseRefName']}`"
+        elif reverted:
+            bucket, why = "ask", f"landed in its base `{pr['baseRefName']}`, which no longer has all of it (reverted or removed since)"
         elif dupes:
             bucket, why = "ask", f"same branch already merged in " + ", ".join(f"#{d}" for d in dupes)
         elif same_issue:
@@ -354,7 +380,7 @@ def main():
             bucket, why = "ask", f"no activity for {age}d"
         else:
             bucket, why = "keep", "active"
-        rows.append((bucket, f"#{pr['number']}", pr["title"], pr["author"]["login"], pr["headRefName"],
+        rows.append((bucket, f"#{pr['number']}", pr["title"], (pr["author"] or {}).get("login") or "ghost", pr["headRefName"],
                      f"{age}d", ", ".join(flags) or "-", why))
     rows.sort(key=lambda r: r[0])
     table("Open pull requests", ["bucket", "PR", "title", "author", "head", "last activity", "flags", "evidence"], rows)

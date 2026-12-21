@@ -19,7 +19,7 @@ Run `scripts/audit.py --repo <owner/repo> --remote <remote>` from inside the clo
 
 - Remote branches, local branches, worktrees, open PRs, open issues.
 - Buckets: `delete: …` / `close: …` (strong evidence, recommend it), `ask…` (judgment call, needs the user), `keep`. An issue someone reopened after its fix merged, or one with an open PR still linked, is `ask`, never `close`; so is one whose reopen history could not be read.
-- It detects squash and rebase merges: a branch whose combined diff is already in the default branch counts as merged even though `git branch --merged` misses it.
+- It detects squash and rebase merges: a branch whose combined diff is already in the default branch counts as merged even though `git branch --merged` misses it. If the default branch no longer has all of that change (it was reverted or removed later), the row is `ask`: the branch may be the only easy way to land it again.
 
 The script is a first pass. Check every non-`keep` row before you put it in the plan:
 
@@ -41,7 +41,7 @@ Stale threshold: <N> days. Audited <date>.
 Remote branches to delete (tip SHA kept for restore):
 - `feat/x` 1a2b3c4: merged in #12 (squash)
 Local branches / worktrees to delete:
-- `feat/x`: in main
+- `feat/x` 1a2b3c4: in main
 PRs to close:
 - #14 "Title": changes already in main via #15
 Issues to close as completed:
@@ -72,15 +72,23 @@ gh issue close <n> -R <owner/repo> --reason "not planned"    # stale, won't fix,
 
 **PRs.** Same pattern: `gh pr comment <n> -R <owner/repo> --body "…"` then `gh pr close <n> -R <owner/repo>`. Do not add `--delete-branch` here; branches are handled below so the tip SHA is recorded first. For a superseded PR, link the PR that replaced it.
 
-**Remote branches.** Record the tip, then delete:
+**Remote branches.** Delete only if the branch is still at the tip the user approved (`<sha>` from the plan):
 
 ```sh
-git push <remote> --delete <branch>      # tip was <sha>
+git push --force-with-lease=refs/heads/<branch>:<sha> <remote> :refs/heads/<branch>
 ```
+
+`stale info` means someone pushed after the audit. Leave the branch, and report it as changed; do not fetch the new SHA and retry without asking.
 
 Restore if needed: `git push <remote> <sha>:refs/heads/<branch>`.
 
-**Local branches and worktrees.** `git worktree remove <path>` (never `--force` on a worktree with uncommitted changes; ask), `git worktree prune`, then `git branch -D <branch>`. `-D` is needed for squash-merged branches because git does not see them as merged; only use it on branches the audit or the user cleared. Switch away from a branch before deleting it (`git switch <default>`), and never delete the branch the user is on without saying so.
+**Local branches and worktrees.** `git worktree remove <path>` (never `--force` on a worktree with uncommitted changes; ask), `git worktree prune`, then delete the branch if it is still at the approved tip:
+
+```sh
+test "$(git rev-parse refs/heads/<branch>)" = "$(git rev-parse <sha>)" && git branch -D <branch>
+```
+
+`-D` is needed for squash-merged branches because git does not see them as merged; only use it on branches the audit or the user cleared. Switch away from a branch before deleting it (`git switch <default>`), and never delete the branch the user is on without saying so.
 
 If a command fails (protected branch, missing permission, already closed), note it and go on with the rest.
 
