@@ -10,7 +10,6 @@ Run it from inside a clone of the repo.
 """
 import argparse
 import json
-import os
 import re
 import subprocess
 import sys
@@ -94,9 +93,10 @@ def url_parts(url):
     """
     m = re.match(r"^(\w+)://(?:[^@/]+@)?([^/:]+)(?::\d+)?/(.+?)(?:\.git)?/?$", url or "") \
         or re.match(r"^()(?:[^@/]+@)?([^/:]+):(?!//)(.+?)(?:\.git)?/?$", url or "")
-    if not m or m.group(3).count("/") != 1:
+    path = m.group(3).lstrip("/") if m else ""  # scp-style allows host:/owner/name
+    if path.count("/") != 1:
         return None, None, False
-    return m.group(2).lower(), m.group(3).lower(), m.group(1).lower() in ("", "ssh", "git+ssh")
+    return m.group(2).lower(), path.lower(), m.group(1).lower() in ("", "ssh", "git+ssh")
 
 
 def same_host(host, is_ssh, want):
@@ -111,7 +111,7 @@ def same_host(host, is_ssh, want):
     return False
 
 
-def check_remote(remote, repo):
+def check_remote(remote, repo, want):
     """Exit unless every fetch and push URL of `remote` points at `repo`.
 
     A URL with an old owner/name still works after a rename or transfer (GitHub
@@ -122,7 +122,6 @@ def check_remote(remote, repo):
     urls = [u for block in urls for u in block.splitlines() if u]
     if not urls:
         sys.exit(f"error: no remote named `{remote}` (see `git remote -v`).")
-    want = os.environ.get("GH_HOST", "github.com").lower()
     canon = {}
     for u in urls:
         host, slug, is_ssh = url_parts(u)
@@ -171,11 +170,13 @@ def main():
     a = p.parse_args()
 
     repo = a.repo or run("gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner")
-    info = gh_json("repo", "view", repo, "--json", "defaultBranchRef,viewerPermission,isFork,parent")
+    info = gh_json("repo", "view", repo, "--json", "defaultBranchRef,viewerPermission,isFork,parent,url")
     default = info["defaultBranchRef"]["name"]
     R = a.remote
     base = f"{R}/{default}"
-    check_remote(R, repo)
+    # The host gh actually queries (GH_HOST, the only logged-in host, or github.com).
+    gh_host, canon_repo, _ = url_parts(info["url"])
+    check_remote(R, canon_repo, gh_host)
     if not a.no_fetch:
         git("fetch", "--prune", "--quiet", R)
 
