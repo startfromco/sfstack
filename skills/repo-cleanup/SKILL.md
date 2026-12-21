@@ -9,21 +9,21 @@ The user wants the repo back to a state where every open branch, PR and issue st
 
 ## 1. Check the target
 
-- `gh repo view --json nameWithOwner,isFork,viewerPermission`. In a fork, `gh` can default to upstream; confirm which repo the user means. Without write permission, report only.
+- `gh repo view --json nameWithOwner,isFork,viewerPermission` and `git remote -v`. In a fork, `gh` can default to upstream while `origin` is the fork; confirm which repo the user means, then find the remote that points at it. From here on, pass that repo as `-R <owner/repo>` to every `gh` command and push to that remote, so the audit and the changes hit the same repo. Without write permission, report only.
 - Read the repo's own rules if they exist and follow them over this skill: `CONTRIBUTING.md`, `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`. They may say which branches are long-lived (`release/*`, `develop`), how issues get closed, or which label marks "won't fix".
 - Ask the stale threshold only if the user hinted at one; otherwise use 60 days and say so in the plan.
 
 ## 2. Audit
 
-Run `scripts/audit.py` from inside the clone (add `--stale-days N` if needed). It fetches with `--prune` and changes nothing else. It prints a table per section, each row with a suggested **bucket** and its **evidence**:
+Run `scripts/audit.py --repo <owner/repo> --remote <remote>` from inside the clone (add `--stale-days N` if needed). It fetches with `--prune` and changes nothing else. It stops if the remote does not point at the repo, and warns if the PR history was too long to load in full. It prints a table per section, each row with a suggested **bucket** and its **evidence**:
 
 - Remote branches, local branches, worktrees, open PRs, open issues.
-- Buckets: `delete: …` / `close: …` (strong evidence, recommend it), `ask…` (judgment call, needs the user), `keep`.
+- Buckets: `delete: …` / `close: …` (strong evidence, recommend it), `ask…` (judgment call, needs the user), `keep`. An issue someone reopened after its fix merged, or one with an open PR still linked, is `ask`, never `close`.
 - It detects squash and rebase merges: a branch whose combined diff is already in the default branch counts as merged even though `git branch --merged` misses it.
 
 The script is a first pass. Check every non-`keep` row before you put it in the plan:
 
-- **Branches** – A `delete: merged` row is safe. For `ask` rows, look at what the branch holds (`git log --oneline origin/main..origin/<b>`, `git diff --stat origin/main...origin/<b>`) and say in one line what would be lost. Never put a long-lived branch (`main`, `master`, `develop`, `release/*`, `gh-pages`, anything protected or named in the repo docs) in the delete list.
+- **Branches** – A `delete: merged` row is safe. For `ask` rows, look at what the branch holds (`git log --oneline <remote>/<default>..<remote>/<b>`, `git diff --stat <remote>/<default>...<remote>/<b>`) and say in one line what would be lost. Never put a long-lived branch (`main`, `master`, `develop`, `release/*`, `gh-pages`, anything protected or named in the repo docs) in the delete list.
 - **PRs** – For `ask` rows read the PR (`gh pr view <n> --comments`): a stale PR with a recent "still working on this" comment is not abandoned. A PR whose issue another PR fixed is superseded; name the one that won.
 - **Issues** – A merged PR whose closing keyword names the issue (`close: fixed`) is strong evidence, but read the issue: if it lists several things and the PR did one, it is not fixed. An `ask: maybe fixed` row is only a mention: read the PR or commit diff against the issue before you call it fixed. For `ask: stale` rows read the thread: closed as stale is right for an unanswered question or an unreproducible bug, wrong for an accepted feature nobody got to (leave those, or suggest a label).
 
@@ -65,20 +65,20 @@ Work in this order, so nothing points at a thing already gone: issues, then PRs,
 **Issues.** Comment first, then close, because `gh issue close --comment` silently drops the comment if the issue is already closed.
 
 ```sh
-gh issue comment <n> --body "Fixed by #12 (merged 2026-11-02): <what it did>. Closing as part of repo cleanup."
-gh issue close <n> --reason completed        # fixed
-gh issue close <n> --reason "not planned"    # stale, won't fix, duplicate (say which in the comment)
+gh issue comment <n> -R <owner/repo> --body "Fixed by #12 (merged 2026-11-02): <what it did>. Closing as part of repo cleanup."
+gh issue close <n> -R <owner/repo> --reason completed        # fixed
+gh issue close <n> -R <owner/repo> --reason "not planned"    # stale, won't fix, duplicate (say which in the comment)
 ```
 
-**PRs.** Same pattern: `gh pr comment <n> --body "…"` then `gh pr close <n>`. Do not add `--delete-branch` here; branches are handled below so the tip SHA is recorded first. For a superseded PR, link the PR that replaced it.
+**PRs.** Same pattern: `gh pr comment <n> -R <owner/repo> --body "…"` then `gh pr close <n> -R <owner/repo>`. Do not add `--delete-branch` here; branches are handled below so the tip SHA is recorded first. For a superseded PR, link the PR that replaced it.
 
 **Remote branches.** Record the tip, then delete:
 
 ```sh
-git push origin --delete <branch>      # tip was <sha>
+git push <remote> --delete <branch>      # tip was <sha>
 ```
 
-Restore if needed: `git push origin <sha>:refs/heads/<branch>`.
+Restore if needed: `git push <remote> <sha>:refs/heads/<branch>`.
 
 **Local branches and worktrees.** `git worktree remove <path>` (never `--force` on a worktree with uncommitted changes; ask), `git worktree prune`, then `git branch -D <branch>`. `-D` is needed for squash-merged branches because git does not see them as merged; only use it on branches the audit or the user cleared. Switch away from a branch before deleting it (`git switch <default>`), and never delete the branch the user is on without saying so.
 

@@ -77,8 +77,42 @@ def squash_merged(ref, base):
     tmp = git("commit-tree", tree, "-p", mb, "-m", "squash-probe")
     if (git("cherry", base, tmp, check=False) or "").startswith("-"):
         return True
+    # Per-commit fallback (rebase merges). `git cherry` skips merge commits, and a
+    # merge commit can carry content of its own, so only trust it without them.
+    if git("rev-list", "--merges", f"{base}..{ref}", check=False):
+        return False
     lines = (git("cherry", base, ref, check=False) or "").splitlines()
     return bool(lines) and all(l.startswith("-") for l in lines)
+
+
+def remote_slug(remote):
+    """owner/name of a git remote's URL (https or ssh), lowercased."""
+    url = git("remote", "get-url", remote, check=False) or ""
+    m = re.search(r"[:/]([^/:]+/[^/]+?)(?:\.git)?/?$", url)
+    return m.group(1).lower() if m else None
+
+
+def same_repo(ref, repo):
+    """True if a closing/closed-by reference points into `repo` (owner/name)."""
+    r = ref.get("repository") or {}
+    owner = (r.get("owner") or {}).get("login")
+    if owner and r.get("name"):
+        return f"{owner}/{r['name']}".lower() == repo.lower()
+    url = ref.get("url") or ""
+    return f"/{repo.lower()}/" in url.lower() if url else True
+
+
+NEGATION = re.compile(r"\b(?:not|never|no longer|doesn't|does not|don't|won't|partially|partly|part of)\s+(?:\w+\s+){0,2}$", re.I)
+CLOSE_KW = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s+#(\d+)\b", re.I)
+
+
+def closing_keywords(text):
+    """Issue numbers a PR text closes with a keyword, skipping negated ones ("does not fix #3")."""
+    out = set()
+    for m in CLOSE_KW.finditer(text):
+        if not NEGATION.search(text[max(0, m.start() - 40):m.start()]):
+            out.add(int(m.group(1)))
+    return out
 
 
 def main():
@@ -94,16 +128,27 @@ def main():
     default = info["defaultBranchRef"]["name"]
     R = a.remote
     base = f"{R}/{default}"
+    slug = remote_slug(R)
+    if slug != repo.lower():
+        sys.exit(f"error: remote `{R}` points at {slug or '(unknown)'}, but the audited repo is {repo}.\n"
+                 f"Branches would come from one repo and PRs/issues from the other. Pass --repo and --remote "
+                 f"so they match (see `git remote -v`).")
     if not a.no_fetch:
         git("fetch", "--prune", "--quiet", R)
 
     protected = {b["name"] for b in gh_json("api", f"repos/{repo}/branches?protected=true&per_page=100", "--paginate")} \
         if info["viewerPermission"] in ("ADMIN", "MAINTAIN", "WRITE") else set()
 
-    prs = gh_json("pr", "list", "--repo", repo, "--state", "all", "--limit", "1000", "--json",
-                  "number,title,state,isDraft,headRefName,headRefOid,baseRefName,isCrossRepository,"
-                  "mergedAt,closedAt,updatedAt,author,mergeable,reviewDecision,body,closingIssuesReferences")
+    fields = ("number,title,state,isDraft,headRefName,headRefOid,baseRefName,isCrossRepository,"
+              "mergedAt,closedAt,updatedAt,author,mergeable,reviewDecision,body,closingIssuesReferences")
+    LIMIT = 5000
+    prs = gh_json("pr", "list", "--repo", repo, "--state", "all", "--limit", str(LIMIT), "--json", fields)
+    truncated = len(prs) >= LIMIT
+    # Open PRs are what keep a branch alive, so fetch them on their own: never truncated by history.
     by_num = {pr["number"]: pr for pr in prs}
+    for pr in gh_json("pr", "list", "--repo", repo, "--state", "open", "--limit", "100000", "--json", fields):
+        by_num[pr["number"]] = pr
+    prs = list(by_num.values())
     by_head = {}
     for pr in sorted(prs, key=lambda x: x["number"]):
         if not pr["isCrossRepository"]:
@@ -112,6 +157,9 @@ def main():
     print(f"# Repo audit: {repo}\n")
     print(f"Default branch `{default}`. Stale = no activity for {a.stale_days}+ days. "
           f"Viewer permission: {info['viewerPermission']}. Audited {NOW:%Y-%m-%d %H:%M} UTC.")
+    if truncated:
+        print(f"\n**Only the newest {LIMIT} PRs were loaded.** Older merged or closed PRs are missing, so a branch "
+              "may show no PR when it had one. Open PRs are all loaded.")
     if info["isFork"]:
         print(f"\n**This repo is a fork of {info['parent']['owner']['login']}/{info['parent']['name']}.** "
               "Check that the user means the fork, not upstream.")
@@ -128,11 +176,12 @@ def main():
         ahead = git("rev-list", "--count", f"{base}..{ref}")
         prl = by_head.get(name, [])
         last = prl[-1] if prl else None
+        open_prs = [x for x in prl if x["state"] == "OPEN"]
         pr_txt = ", ".join(f"#{x['number']} {x['state'].lower()}" for x in prl) or "-"
         if name in protected:
             bucket, why = "keep", "protected branch"
-        elif last and last["state"] == "OPEN":
-            bucket, why = "keep", f"open PR #{last['number']}"
+        elif open_prs:
+            bucket, why = "keep", "open PR " + ", ".join(f"#{x['number']}" for x in open_prs)
         elif is_ancestor(ref, base):
             bucket, why = "delete: merged", f"tip is in {default}"
         elif last and last["state"] == "MERGED" and last["headRefOid"] == sha:
@@ -168,7 +217,9 @@ def main():
         br = kv.get("branch", "").removeprefix("refs/heads/")
         if i > 0:
             wt_branches[br] = kv.get("worktree")
-            if "prunable" in kv:
+            if br == default:
+                wt_rows.append(("keep", kv["worktree"], br, "checkout of the default branch"))
+            elif "prunable" in kv:
                 wt_rows.append(("delete: prunable", kv["worktree"], br or "-", "directory is gone: `git worktree prune`"))
             elif br and (is_ancestor(br, base) or squash_merged(br, base)):
                 dirty = git("-C", kv["worktree"], "status", "--porcelain", check=False)
@@ -210,13 +261,12 @@ def main():
     rows = []
     closing = {}  # issue number -> merged PRs that close it (keyword or GitHub link)
     mentions = {}  # issue number -> merged PRs that only mention it
-    kw = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s+#(\d+)\b", re.I)
     for pr in prs:
         if pr["state"] != "MERGED":
             continue
         text = (pr["title"] or "") + " " + (pr["body"] or "")
-        closes = {i["number"] for i in pr.get("closingIssuesReferences") or []}
-        closes |= {int(m) for m in kw.findall(text)}
+        closes = {i["number"] for i in pr.get("closingIssuesReferences") or [] if same_repo(i, repo)}
+        closes |= closing_keywords(text)
         for n in closes:
             closing.setdefault(n, []).append(pr["number"])
         for n in {int(m) for m in re.findall(r"(?<![\w/])#(\d+)\b", text)} - closes:
@@ -231,17 +281,20 @@ def main():
         if pr["reviewDecision"]:
             flags.append(pr["reviewDecision"].lower())
         head_ref = f"{R}/{pr['headRefName']}"
+        pr_base = f"{R}/{pr['baseRefName']}"
         landed = False
         if not pr["isCrossRepository"] and git("rev-parse", "--verify", "-q", head_ref, check=False):
-            landed = is_ancestor(head_ref, base) or squash_merged(head_ref, base)
+            # Judge against the PR's own base: a backport into release/* has not landed just because main has it.
+            if git("rev-parse", "--verify", "-q", pr_base, check=False):
+                landed = is_ancestor(head_ref, pr_base) or squash_merged(head_ref, pr_base)
         elif not pr["isCrossRepository"]:
             flags.append("head branch deleted")
         dupes = [x["number"] for x in by_head.get(pr["headRefName"], []) if x["state"] == "MERGED"] \
             if not pr["isCrossRepository"] else []
-        same_issue = sorted({m for i in pr.get("closingIssuesReferences") or [] for m in closing.get(i["number"], [])
-                             if by_num[m]["mergedAt"]})
+        same_issue = sorted({m for i in pr.get("closingIssuesReferences") or [] if same_repo(i, repo)
+                             for m in closing.get(i["number"], []) if by_num[m]["mergedAt"]})
         if landed:
-            bucket, why = "close: landed", f"its changes are already in {default}"
+            bucket, why = "close: landed", f"its changes are already in its base `{pr['baseRefName']}`"
         elif dupes:
             bucket, why = "ask", f"same branch already merged in " + ", ".join(f"#{d}" for d in dupes)
         elif same_issue:
@@ -266,13 +319,13 @@ def main():
             continue
         for n in set(re.findall(r"(?<![\w/])#(\d+)\b", parts[1])):
             commits.setdefault(int(n), []).append(parts[0])
-    issues = gh_json("issue", "list", "--repo", repo, "--state", "open", "--limit", "1000", "--json",
+    issues = gh_json("issue", "list", "--repo", repo, "--state", "open", "--limit", "100000", "--json",
                      "number,title,labels,updatedAt,createdAt,closedByPullRequestsReferences,assignees,comments")
     rows = []
     for it in sorted(issues, key=lambda x: x["number"]):
         n = it["number"]
         age = age_days(it["updatedAt"])
-        linked = [r["number"] for r in it.get("closedByPullRequestsReferences") or []]
+        linked = [r["number"] for r in it.get("closedByPullRequestsReferences") or [] if same_repo(r, repo)]
         closers = sorted(set(closing.get(n, [])) | {x for x in linked if by_num.get(x, {}).get("state") == "MERGED"})
         linked_open = [x for x in linked if by_num.get(x, {}).get("state") == "OPEN"]
         mention = sorted(set(mentions.get(n, [])) - set(closers))
@@ -290,7 +343,19 @@ def main():
             ev.append("merged PRs mention it: " + ", ".join(pr_ref(x) for x in mention))
         if cms:
             ev.append(f"{default} commits mention it: " + " ".join(cms))
+        reopened = None
         if closers:
+            # Someone reopening the issue after the fix merged outranks the old "fixes #n".
+            merged_at = min(by_num[x]["mergedAt"] for x in closers if by_num[x].get("mergedAt"))
+            reopened = run("gh", "api", f"repos/{repo}/issues/{n}/events", "--paginate", "--jq",
+                           f'[.[] | select(.event == "reopened" and .created_at > "{merged_at}") | .created_at] | last // empty',
+                           check=False)
+        if closers and reopened:
+            bucket = "ask: reopened"
+            ev.append(f"reopened {reopened[:10]}, after the fix merged")
+        elif closers and linked_open:
+            bucket = "ask: open PR still linked"
+        elif closers:
             bucket = "close: fixed"
         elif mention or cms:
             bucket = "ask: maybe fixed"
