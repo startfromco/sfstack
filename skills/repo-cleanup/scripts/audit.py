@@ -85,11 +85,33 @@ def squash_merged(ref, base):
     return bool(lines) and all(l.startswith("-") for l in lines)
 
 
-def remote_slug(remote):
-    """owner/name of a git remote's URL (https or ssh), lowercased."""
-    url = git("remote", "get-url", remote, check=False) or ""
-    m = re.search(r"[:/]([^/:]+/[^/]+?)(?:\.git)?/?$", url)
+def url_slug(url):
+    """owner/name of a GitHub URL (https or ssh), lowercased."""
+    m = re.search(r"[:/]([^/:]+/[^/]+?)(?:\.git)?/?$", url or "")
     return m.group(1).lower() if m else None
+
+
+def check_remote(remote, repo):
+    """Exit unless every fetch and push URL of `remote` points at `repo`.
+
+    A URL with an old owner/name still works after a rename or transfer (GitHub
+    redirects), so a slug that differs is resolved through `gh` before failing.
+    """
+    urls = [git("remote", "get-url", "--all", remote, check=False) or "",
+            git("remote", "get-url", "--push", "--all", remote, check=False) or ""]
+    urls = [u for block in urls for u in block.splitlines() if u]
+    if not urls:
+        sys.exit(f"error: no remote named `{remote}` (see `git remote -v`).")
+    canon = {}
+    for u in urls:
+        slug = url_slug(u)
+        if slug and slug != repo.lower() and slug not in canon:
+            canon[slug] = (run("gh", "repo", "view", slug, "--json", "nameWithOwner", "-q", ".nameWithOwner",
+                               check=False) or "").lower()
+        if not slug or canon.get(slug, slug) != repo.lower():
+            sys.exit(f"error: remote `{remote}` has URL {u}, which is not {repo}.\n"
+                     f"Branches would be read or pushed in one repo and PRs/issues in another. Pass --repo "
+                     f"and --remote so they match (see `git remote -v`, including push URLs).")
 
 
 def same_repo(ref, repo):
@@ -128,11 +150,7 @@ def main():
     default = info["defaultBranchRef"]["name"]
     R = a.remote
     base = f"{R}/{default}"
-    slug = remote_slug(R)
-    if slug != repo.lower():
-        sys.exit(f"error: remote `{R}` points at {slug or '(unknown)'}, but the audited repo is {repo}.\n"
-                 f"Branches would come from one repo and PRs/issues from the other. Pass --repo and --remote "
-                 f"so they match (see `git remote -v`).")
+    check_remote(R, repo)
     if not a.no_fetch:
         git("fetch", "--prune", "--quiet", R)
 
@@ -217,10 +235,10 @@ def main():
         br = kv.get("branch", "").removeprefix("refs/heads/")
         if i > 0:
             wt_branches[br] = kv.get("worktree")
-            if br == default:
-                wt_rows.append(("keep", kv["worktree"], br, "checkout of the default branch"))
-            elif "prunable" in kv:
+            if "prunable" in kv:
                 wt_rows.append(("delete: prunable", kv["worktree"], br or "-", "directory is gone: `git worktree prune`"))
+            elif br == default:
+                wt_rows.append(("keep", kv["worktree"], br, "checkout of the default branch"))
             elif br and (is_ancestor(br, base) or squash_merged(br, base)):
                 dirty = git("-C", kv["worktree"], "status", "--porcelain", check=False)
                 wt_rows.append(("ask" if dirty else "delete: merged", kv["worktree"], br,
@@ -350,7 +368,11 @@ def main():
             reopened = run("gh", "api", f"repos/{repo}/issues/{n}/events", "--paginate", "--jq",
                            f'[.[] | select(.event == "reopened" and .created_at > "{merged_at}") | .created_at] | last // empty',
                            check=False)
-        if closers and reopened:
+        if closers and reopened is None:
+            # Failed lookup (rate limit, network): don't assume "not reopened".
+            bucket = "ask: reopen history unknown"
+            ev.append("could not read the issue's events; check whether it was reopened")
+        elif closers and reopened:
             bucket = "ask: reopened"
             ev.append(f"reopened {reopened[:10]}, after the fix merged")
         elif closers and linked_open:

@@ -15,10 +15,10 @@ The user wants the repo back to a state where every open branch, PR and issue st
 
 ## 2. Audit
 
-Run `scripts/audit.py --repo <owner/repo> --remote <remote>` from inside the clone (add `--stale-days N` if needed). It fetches with `--prune` and changes nothing else. It stops if the remote does not point at the repo, and warns if the PR history was too long to load in full. It prints a table per section, each row with a suggested **bucket** and its **evidence**:
+Run `scripts/audit.py --repo <owner/repo> --remote <remote>` from inside the clone (add `--stale-days N` if needed). It fetches with `--prune` and changes nothing else. It stops if any fetch or push URL of the remote does not point at the repo (a renamed repo's old URL is fine), and warns if the PR history was too long to load in full. It prints a table per section, each row with a suggested **bucket** and its **evidence**:
 
 - Remote branches, local branches, worktrees, open PRs, open issues.
-- Buckets: `delete: …` / `close: …` (strong evidence, recommend it), `ask…` (judgment call, needs the user), `keep`. An issue someone reopened after its fix merged, or one with an open PR still linked, is `ask`, never `close`.
+- Buckets: `delete: …` / `close: …` (strong evidence, recommend it), `ask…` (judgment call, needs the user), `keep`. An issue someone reopened after its fix merged, or one with an open PR still linked, is `ask`, never `close`; so is one whose reopen history could not be read.
 - It detects squash and rebase merges: a branch whose combined diff is already in the default branch counts as merged even though `git branch --merged` misses it.
 
 The script is a first pass. Check every non-`keep` row before you put it in the plan:
