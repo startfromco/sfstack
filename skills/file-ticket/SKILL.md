@@ -1,6 +1,6 @@
 ---
 name: file-ticket
-description: File a GitHub issue from one line and a screenshot (a bug, enhancement, feature or spec), following the repo's issue-tracker and triage-label docs, and save the screenshot where the user can drag it into the issue, since gh cannot upload images. Also reviews all open issues as a status report (fixed, in progress, pending, blocked) and closes the ones whose fix is merged. Use whenever the user says "file a bug", "file a ticket", "raise an issue", "log this", "create a ticket for…", pastes a screenshot with a one-line complaint, or asks for an issue status report or to close merged/fixed issues, even if they never say "GitHub".
+description: File a GitHub issue from one line and a screenshot (a bug, enhancement, feature or spec), following the repo's issue-tracker and triage-label docs, and save the screenshot where the user can drag it into the issue, since gh cannot upload images. Also reviews all open issues as a status report (fixed, in progress, pending, blocked). Use whenever the user says "file a bug", "file a ticket", "raise an issue", "log this", "create a ticket for…", pastes a screenshot with a one-line complaint, or asks for an issue status report, even if they never say "GitHub".
 ---
 
 # File a ticket
@@ -84,6 +84,6 @@ Report in groups, one line per issue with its number, title and evidence:
 - **Blocked:** has open blockers. Name them.
 - **Needs triage or info.**
 
-## Closing merged issues
+## Closing issues
 
-Close only when the user asks, and only issues in **Fixed, still open**. For each one, first comment with the evidence: the PR or commit that fixed it, and what was checked (tests run, or "read in the code, not run"). Then close it. Comment first, because `gh issue close --comment` drops the comment on an already-closed issue. Then list what you closed and what you left open, with the reason.
+Closing fixed or stale issues, and cleaning up branches and PRs, belongs to the `repo-cleanup` skill: use it when the user asks to close the fixed issues from this report. If it is not installed, close only issues in **Fixed, still open**, only when the user asks, and comment with the evidence before closing (`gh issue close --comment` drops the comment on an already-closed issue).
