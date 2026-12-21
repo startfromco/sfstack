@@ -22,7 +22,8 @@ npx skills update
 | Skill | Description |
 | ----- | ----------- |
 | [app-icon](skills/app-icon/SKILL.md) | Design, build and install a macOS app icon from an SVG: variants, `.icns`, Dock-size previews, install and revert. Flat, 12px grid, reads at Dock size. |
-| [file-ticket](skills/file-ticket/SKILL.md) | File a GitHub issue from one line and a screenshot, following the repo's tracker and triage-label docs; report on all open issues and close the merged ones. |
+| [file-ticket](skills/file-ticket/SKILL.md) | File a GitHub issue from one line and a screenshot, following the repo's tracker and triage-label docs; report on all open issues. |
+| [repo-cleanup](skills/repo-cleanup/SKILL.md) | Audit branches, worktrees, PRs and issues; delete merged (incl. squash-merged) and dead branches, close landed or stale PRs and already-fixed issues, after you approve the plan. |
 | [reverse-engineer-for-migration](skills/reverse-engineer-for-migration/SKILL.md) | Reverse-engineer an existing codebase (required in context) into a tech-agnostic Functional Spec, architecture/state-machine docs, researched target stack plan, and behavioral oracle for a 100% feature-parity rebuild. |
 
 ## Add a skill
