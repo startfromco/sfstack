@@ -10,6 +10,7 @@ Run it from inside a clone of the repo.
 """
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -85,10 +86,29 @@ def squash_merged(ref, base):
     return bool(lines) and all(l.startswith("-") for l in lines)
 
 
-def url_slug(url):
-    """owner/name of a GitHub URL (https or ssh), lowercased."""
-    m = re.search(r"[:/]([^/:]+/[^/]+?)(?:\.git)?/?$", url or "")
-    return m.group(1).lower() if m else None
+def url_parts(url):
+    """(host, owner/name, is_ssh) of a git URL, lowercased; (None, None, False) if it is not one.
+
+    Handles scheme URLs (https://, ssh://, git://, with optional user@ and :port)
+    and scp-style ssh (user@host:owner/name).
+    """
+    m = re.match(r"^(\w+)://(?:[^@/]+@)?([^/:]+)(?::\d+)?/(.+?)(?:\.git)?/?$", url or "") \
+        or re.match(r"^()(?:[^@/]+@)?([^/:]+):(?!//)(.+?)(?:\.git)?/?$", url or "")
+    if not m or m.group(3).count("/") != 1:
+        return None, None, False
+    return m.group(2).lower(), m.group(3).lower(), m.group(1).lower() in ("", "ssh", "git+ssh")
+
+
+def same_host(host, is_ssh, want):
+    """True if `host` is the GitHub host `want`. An ssh host alias is resolved with `ssh -G`."""
+    ok = {want, f"ssh.{want}"}
+    if host in ok:
+        return True
+    if is_ssh:
+        out = run("ssh", "-G", host, check=False) or ""
+        real = next((l.split()[1].lower() for l in out.splitlines() if l.startswith("hostname ")), None)
+        return real in ok
+    return False
 
 
 def check_remote(remote, repo):
@@ -102,13 +122,18 @@ def check_remote(remote, repo):
     urls = [u for block in urls for u in block.splitlines() if u]
     if not urls:
         sys.exit(f"error: no remote named `{remote}` (see `git remote -v`).")
+    want = os.environ.get("GH_HOST", "github.com").lower()
     canon = {}
     for u in urls:
-        slug = url_slug(u)
-        if slug and slug != repo.lower() and slug not in canon:
+        host, slug, is_ssh = url_parts(u)
+        if not host or not same_host(host, is_ssh, want):
+            sys.exit(f"error: remote `{remote}` has URL {u}, which is not on {want}.\n"
+                     f"Branches would be read or pushed outside the GitHub repo {repo}. Pass --remote for the "
+                     f"remote that points at it (see `git remote -v`, including push URLs).")
+        if slug != repo.lower() and slug not in canon:
             canon[slug] = (run("gh", "repo", "view", slug, "--json", "nameWithOwner", "-q", ".nameWithOwner",
                                check=False) or "").lower()
-        if not slug or canon.get(slug, slug) != repo.lower():
+        if canon.get(slug, slug) != repo.lower():
             sys.exit(f"error: remote `{remote}` has URL {u}, which is not {repo}.\n"
                      f"Branches would be read or pushed in one repo and PRs/issues in another. Pass --repo "
                      f"and --remote so they match (see `git remote -v`, including push URLs).")
