@@ -56,6 +56,8 @@ Ensure every branch below is either explicitly answered by the user or confirmed
 7. **NFR / SLA Targets (vs. Measured Legacy Baselines)**
    - Performance/latency budgets (p50/p95/p99, payload limits, cold-start, concurrency) — keep, raise, or relax relative to measured baselines in `02-software-spec.md`?
    - Reliability targets (error budgets, RPO/RTO, idempotency expectations)?
+   - Security targets (encryption in transit/at rest, secret management, session security, CSRF/XSS/SSRF/injection defenses, dependency hygiene) — keep legacy bar, raise, or change?
+   - Observability targets (structured logging, metrics, distributed tracing, health/readiness, audit trails, error tracking) beyond the packaging/hosting stack choice?
    - Compliance/privacy bar (SOC2, GDPR, HIPAA, data residency) and any new obligations beyond what the legacy app already enforces?
    - Scale/limit targets (users, requests/sec, data growth) for the rebuild's first shipping milestone?
 8. **Team, Ecosystem & Non-Functional Constraints**
@@ -83,7 +85,7 @@ When the interview frontier is empty and research is complete:
 1. **Play Back "In Your Own Words":** Summarize the entire rebuild plan in plain, jargon-free language:
    - What the app does and which features are in/out of scope.
    - The approved target stack and architecture (with verified versions).
-   - Signed-off NFR/SLA targets (performance, reliability, compliance, scale) versus measured legacy baselines.
+   - Signed-off NFR/SLA targets (performance, reliability, security, observability, compliance, scale) versus measured legacy baselines.
    - How data, auth, and legacy bandaids will be handled.
    - How 100% parity will be verified (oracle + tests).
    - Top 3–5 risks and open questions.
