@@ -10,6 +10,7 @@ Run it from inside a clone of the repo.
 """
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -169,14 +170,18 @@ def main():
     p.add_argument("--no-fetch", action="store_true")
     a = p.parse_args()
 
-    repo = a.repo or run("gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner")
-    info = gh_json("repo", "view", repo, "--json", "defaultBranchRef,viewerPermission,isFork,parent,url")
+    info = gh_json("repo", "view", *([a.repo] if a.repo else []), "--json",
+                   "nameWithOwner,defaultBranchRef,viewerPermission,isFork,parent,url")
+    # Use the current name from here on: --repo may be a pre-rename name, and GitHub's
+    # PR/issue links carry the current one, so same_repo() would drop them.
+    repo = info["nameWithOwner"]
     default = info["defaultBranchRef"]["name"]
     R = a.remote
     base = f"{R}/{default}"
-    # The host gh actually queries (GH_HOST, the only logged-in host, or github.com).
-    gh_host, canon_repo, _ = url_parts(info["url"])
-    check_remote(R, canon_repo, gh_host)
+    # The host gh found the repo on. Pin it, so later calls with a bare owner/name stay there.
+    gh_host = url_parts(info["url"])[0]
+    os.environ["GH_HOST"] = gh_host
+    check_remote(R, repo, gh_host)
     if not a.no_fetch:
         git("fetch", "--prune", "--quiet", R)
 
