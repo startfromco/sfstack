@@ -111,7 +111,9 @@ For each NFR, record **Measured Legacy Baseline** (observed or inferred) separat
 - Inbound/outbound APIs, webhooks, file import/export formats, third-party SaaS integrations, hardware/OS interfaces.
 
 ## 4. System Constraints & Acceptance Criteria
-- Hard operational/legal/budget constraints and release sign-off criteria. Mark any constraint not confirmed by the user as `provisional` until Phase 6.
+Separate observed facts from rebuild decisions:
+- **Observed Constraints (legacy):** Operational, legal, contractual, or technical constraints evidenced in the codebase, configs, or runtime. Keep these intact; do not mark them `provisional` or overwrite them in Phase 6.
+- **Target Constraints & Acceptance Criteria:** Rebuild-era budgets, SLAs, and release sign-off criteria. During Phase 3 mark these `provisional` / `TBD — pending user interview`; replace only these provisional *target* rows in Phase 6 after sign-off.
 ```
 
 ---

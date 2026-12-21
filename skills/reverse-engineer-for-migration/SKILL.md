@@ -104,7 +104,7 @@ Before locking any target architecture or stack choice:
 1. Play back the full rebuild plan in plain words ("in my own words"): app scope, parity bar, intentional changes or cuts, target architecture and stack, UI/UX direction, data/auth migration approach, NFR/SLA targets, and top risks.
 2. If the migration changes UI/UX or introduces a new frontend stack, offer to generate self-contained interactive HTML mockups under `docs/reverse-engineering/mockups/` for core user flows so the user can visually align before any production code is written.
 3. Wait for explicit user sign-off on the shared understanding. Do not silently assume unresolved branches.
-4. **Finalize `02-software-spec.md`:** Replace every `provisional` / `TBD` target NFR, constraint, and acceptance criterion with the signed-off values from the interview. Keep measured legacy baselines intact and clearly labeled.
+4. **Finalize `02-software-spec.md`:** Replace every `provisional` / `TBD` *target* NFR, target constraint, and acceptance criterion with the signed-off values from the interview. Keep measured legacy baselines and observed legacy constraints intact and clearly labeled — never overwrite them with interview targets.
 5. Write `07-target-architecture-and-stack.md` including verified stack table, target C4 architecture, ADRs, rejected alternatives, and day-one Inverted Pyramid guardrails (types, lints, CI gates) to bake into the new repo.
 
 ### Phase 7: Migration Plan, Parity Matrix & Quality Gate
@@ -124,6 +124,6 @@ Before locking any target architecture or stack choice:
    - [ ] Oracle fixtures under `oracle/` are redacted (no live tokens, password hashes, or real PII).
    - [ ] All legacy bandaids/suppressions from `04-existing-stack.md` have a target root-cause resolution.
    - [ ] Implicit state machines are documented with invariants and illegal-state checks in `06-state-machines.md`.
-   - [ ] Target NFRs/constraints in `02-software-spec.md` are finalized (no remaining `provisional`/`TBD` after sign-off).
+   - [ ] Target NFRs/constraints in `02-software-spec.md` are finalized (no remaining `provisional`/`TBD` target rows after sign-off); observed legacy baselines/constraints remain intact.
    - [ ] All target stack choices in `07-target-architecture-and-stack.md` were verified via current docs and explicitly signed off by the user.
    - [ ] Every file linked from `INDEX.md` exists and is non-empty.

@@ -53,8 +53,13 @@ Ensure every branch below is either explicitly answered by the user or confirmed
 6. **Packaging, Hosting, CI/CD & Observability**
    - Target hosting/deployment platform (cloud provider, containers, PaaS, self-hosted binary, app store)?
    - Observability stack (logs, metrics, traces, error tracking)?
-7. **Team, Ecosystem & Non-Functional Constraints**
-   - Team language/framework familiarity, open-source license restrictions, cost/budget ceilings, compliance requirements (SOC2, GDPR, HIPAA)?
+7. **NFR / SLA Targets (vs. Measured Legacy Baselines)**
+   - Performance/latency budgets (p50/p95/p99, payload limits, cold-start, concurrency) — keep, raise, or relax relative to measured baselines in `02-software-spec.md`?
+   - Reliability targets (error budgets, RPO/RTO, idempotency expectations)?
+   - Compliance/privacy bar (SOC2, GDPR, HIPAA, data residency) and any new obligations beyond what the legacy app already enforces?
+   - Scale/limit targets (users, requests/sec, data growth) for the rebuild's first shipping milestone?
+8. **Team, Ecosystem & Non-Functional Constraints**
+   - Team language/framework familiarity, open-source license restrictions, cost/budget ceilings?
    - Explicit **non-goals** (what must NOT be built in v1 of the rebuild).
 
 ---
@@ -78,8 +83,9 @@ When the interview frontier is empty and research is complete:
 1. **Play Back "In Your Own Words":** Summarize the entire rebuild plan in plain, jargon-free language:
    - What the app does and which features are in/out of scope.
    - The approved target stack and architecture (with verified versions).
+   - Signed-off NFR/SLA targets (performance, reliability, compliance, scale) versus measured legacy baselines.
    - How data, auth, and legacy bandaids will be handled.
    - How 100% parity will be verified (oracle + tests).
    - Top 3–5 risks and open questions.
 2. **Optional Interactive HTML Mockups (Speedpainting):** If the rebuild changes the UI stack or modernizes the UX, offer to generate self-contained HTML mockups under `docs/reverse-engineering/mockups/` covering the 2–4 core user flows (including empty, loading, error, and populated states) so the user can click through and align visually before writing production code.
-3. **Explicit Sign-Off:** Ask the user to confirm shared understanding (or flag corrections) before finalizing `07-target-architecture-and-stack.md` and `08-migration-and-parity-plan.md`.
+3. **Explicit Sign-Off:** Ask the user to confirm shared understanding (or flag corrections) before finalizing target NFRs in `02-software-spec.md`, then `07-target-architecture-and-stack.md` and `08-migration-and-parity-plan.md`.
