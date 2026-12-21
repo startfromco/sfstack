@@ -89,13 +89,13 @@ def squash_state(ref, base):
         lines = (git("cherry", base, ref, check=False) or "").splitlines()
         if not lines or not all(l.startswith("-") for l in lines):
             return None
-    # Still there? Merging ref again must change nothing. A conflict (or git < 2.38) gives None.
+    # Still there? Merging ref again must change nothing. A conflict gives None, and so does git < 2.38 (main() says so).
     again = git("merge-tree", "--write-tree", base, ref, check=False)
     return "merged" if again == git("rev-parse", f"{base}^{{tree}}") else "changed"
 
 
-def squash_merged(ref, base):
-    return squash_state(ref, base) == "merged"
+def branch_state(ref, base):
+    return "merged" if is_ancestor(ref, base) else squash_state(ref, base)
 
 
 def url_parts(url):
@@ -225,6 +225,16 @@ def main():
         print(f"\n**This repo is a fork of {info['parent']['owner']['login']}/{info['parent']['name']}.** "
               "Check that the user means the fork, not upstream.")
 
+    # git < 2.38 has no `merge-tree --write-tree`, so squash_state() can only say "changed" there.
+    can_recheck = git("merge-tree", "--write-tree", base, base, check=False) is not None
+    if not can_recheck:
+        print("\n**This git is older than 2.38.** Squash and rebase merges are found, but the audit cannot check that "
+              "the change is still there, so they are `ask`. Upgrade git to have them sorted.")
+
+    def landed_but(b):
+        return f"landed in {b}, but " + (f"{b} changed those lines since: edited or reverted?" if can_recheck
+                                         else "this git is too old to check it is still there")
+
     # ---------- remote branches ----------
     rows = []
     fmt = "%(refname:short)\t%(objectname)\t%(committerdate:iso-strict)\t%(authorname)"
@@ -246,7 +256,7 @@ def main():
         elif is_ancestor(ref, base):
             bucket, why = "delete: merged", f"tip is in {default}"
         elif (state := squash_state(ref, base)) == "changed":
-            bucket, why = "ask", f"landed in {default}, but {default} changed those lines since: edited or reverted?"
+            bucket, why = "ask", landed_but(default)
         elif last and last["state"] == "MERGED" and last["headRefOid"] == sha:
             into = "" if last["baseRefName"] == default else f" into `{last['baseRefName']}`"
             bucket, why = "delete: merged", f"PR #{last['number']} merged{into} at this exact tip"
@@ -284,10 +294,11 @@ def main():
                 wt_rows.append(("delete: prunable", kv["worktree"], br or "-", "directory is gone: `git worktree prune`"))
             elif br == default:
                 wt_rows.append(("keep", kv["worktree"], br, "checkout of the default branch"))
-            elif br and (is_ancestor(br, base) or squash_merged(br, base)):
+            elif br and (state := branch_state(br, base)):
                 dirty = git("-C", kv["worktree"], "status", "--porcelain", check=False)
-                wt_rows.append(("ask" if dirty else "delete: merged", kv["worktree"], br,
-                                f"branch merged into {default}" + ("; HAS UNCOMMITTED CHANGES" if dirty else "")))
+                why = f"branch merged into {default}" if state == "merged" else landed_but(default)
+                wt_rows.append(("ask" if dirty or state != "merged" else "delete: merged", kv["worktree"], br,
+                                why + ("; HAS UNCOMMITTED CHANGES" if dirty else "")))
             else:
                 wt_rows.append(("keep", kv["worktree"], br or "(detached)", "branch not merged"))
     fmt = "%(refname:short)\t%(objectname)\t%(upstream:short)\t%(upstream:track)\t%(committerdate:iso-strict)"
@@ -297,7 +308,7 @@ def main():
             continue
         age = age_days(date)
         unpushed = git("rev-list", "--count", f"{up}..{name}", check=False) if up and "gone" not in track else None
-        state = "merged" if is_ancestor(name, base) else squash_state(name, base)
+        state = branch_state(name, base)
         note = []
         if name == current:
             note.append("checked out here")
@@ -306,7 +317,7 @@ def main():
         if state == "merged":
             bucket, why = "delete: merged", f"in {default}"
         elif state == "changed":
-            bucket, why = "ask", f"landed in {default}, but {default} changed those lines since: edited or reverted?"
+            bucket, why = "ask", landed_but(default)
         elif "gone" in track:
             bucket, why = "ask", "upstream deleted, but changes NOT in " + default
         elif not up:
@@ -351,7 +362,7 @@ def main():
         if not pr["isCrossRepository"] and git("rev-parse", "--verify", "-q", head_ref, check=False):
             # Judge against the PR's own base: a backport into release/* has not landed just because main has it.
             if git("rev-parse", "--verify", "-q", pr_base, check=False):
-                state = "merged" if is_ancestor(head_ref, pr_base) else squash_state(head_ref, pr_base)
+                state = branch_state(head_ref, pr_base)
                 landed, changed = state == "merged", state == "changed"
         elif not pr["isCrossRepository"]:
             flags.append("head branch deleted")
@@ -362,7 +373,7 @@ def main():
         if landed:
             bucket, why = "close: landed", f"its changes are already in its base `{pr['baseRefName']}`"
         elif changed:
-            bucket, why = "ask", f"landed in its base `{pr['baseRefName']}`, which changed those lines since: edited or reverted?"
+            bucket, why = "ask", landed_but(f"`{pr['baseRefName']}`")
         elif dupes:
             bucket, why = "ask", f"same branch already merged in " + ", ".join(f"#{d}" for d in dupes)
         elif same_issue:

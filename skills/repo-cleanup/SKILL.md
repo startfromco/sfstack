@@ -19,7 +19,7 @@ Run `scripts/audit.py --repo <owner/repo> --remote <remote>` from inside the clo
 
 - Remote branches, local branches, worktrees, open PRs, open issues.
 - Buckets: `delete: …` / `close: …` (strong evidence, recommend it), `ask…` (judgment call, needs the user), `keep`. An issue someone reopened after its fix merged, or one with an open PR still linked, is `ask`, never `close`; so is one whose reopen history could not be read.
-- It detects squash and rebase merges: a branch whose combined diff is already in the default branch counts as merged even though `git branch --merged` misses it. If the default branch changed those lines later, the row is `ask` ("edited or reverted?"), because git cannot tell the two apart. Check `git log -p <base> -- <files the branch touched>`: later work on top means it is merged and safe to recommend; a revert or removal means the branch may be the only easy way to land it again, so say that.
+- It detects squash and rebase merges: a branch whose combined diff is already in the default branch counts as merged even though `git branch --merged` misses it. If the default branch changed those lines later, the row is `ask` ("edited or reverted?"), because git cannot tell the two apart. Check `git log -p <base> -- <files the branch touched>`: later work on top means it is merged and safe to recommend; a revert or removal means the branch may be the only easy way to land it again, so say that. With git older than 2.38 the audit cannot check this at all: it warns, and every squash or rebase merge is `ask`.
 
 The script is a first pass. Check every non-`keep` row before you put it in the plan:
 
