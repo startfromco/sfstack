@@ -22,7 +22,7 @@ Static code reading misses runtime truth: environment defaults, middleware order
    - `verified (runtime)`: Directly observed from running the app or tests.
    - `inferred (static)`: Read from source code without runtime execution.
    - `unknown`: Could not be verified (state why and add to Open Questions).
-6. **Clean Up Without Deleting Proof:** Tear down only processes you started (by PID, never `pkill` by generic name) and keep captured artifacts intact under `docs/reverse-engineering/oracle/`.
+6. **Clean Up Without Deleting Proof:** Tear down only processes you started (by PID, never `pkill` by generic name) and keep redacted oracle artifacts under `docs/reverse-engineering/oracle/`.
 
 ---
 
@@ -35,10 +35,15 @@ Treat the running legacy application as a **golden behavioral oracle** (the same
    - **CLI / Pipelines / Compilers:** Golden input files + exact stdout, stderr, exit codes, and output files.
    - **Web / Desktop UI:** Key user-flow screenshots (or DOM/accessibility snapshots) across empty, loading, error, and populated states.
    - **Data Transformations:** Input DB state -> action -> expected output DB state snapshots.
-2. **Define the Differential Harness Plan** in `08-migration-and-parity-plan.md`:
+2. **Redact Before Persisting (Hard Rule):** Before writing any fixture, snapshot, or screenshot into `oracle/` (and before any commit/handoff), scrub secrets and personal data:
+   - Replace session cookies, bearer tokens, API keys, refresh tokens, CSRF tokens, and password hashes with stable placeholders (e.g. `REDACTED_SESSION`, `REDACTED_TOKEN`).
+   - Strip or syntheticize PII (emails, names, phone numbers, addresses, payment details) while preserving shape and validation-relevant structure.
+   - Prefer seeded synthetic accounts over real user data. Never commit production dumps or live credentials.
+   - Note redaction conventions in `oracle/README.md` so the differential harness knows which fields are intentionally placeholder.
+3. **Define the Differential Harness Plan** in `08-migration-and-parity-plan.md`:
    - Specify how the rebuild agent will replay the same inputs against both the legacy oracle (or captured golden fixtures) and the new implementation.
    - Document an explicit **Intentional Diff Allowlist** (e.g., timestamps, generated UUIDs, fixed legacy bug responses, modernized UI copy) so every unexpected diff fails the gate loudly.
-3. **Prove Gates Can Fail:** Every parity check or contract test must be verified to fail when behavior regresses (never trust a check you have not seen fail).
+4. **Prove Gates Can Fail:** Every parity check or contract test must be verified to fail when behavior regresses (never trust a check you have not seen fail).
 
 ---
 

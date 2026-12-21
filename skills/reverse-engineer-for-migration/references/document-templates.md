@@ -64,7 +64,7 @@ For each conceptual entity:
 Repeat this block for EVERY feature (`F-01`, `F-02`, ...):
 
 ### F-XX: <Feature Name>
-- **Evidence:** `verified (runtime)` | `inferred (static)` (source pointers kept in `05-tech-specs/`)
+- **Evidence:** `verified (runtime)` | `inferred (static)` | `unknown` (source pointers kept in `05-tech-specs/`; for `unknown`, state why and add to Open Questions)
 - **User Goal & Business Rules:** Numbered, falsifiable rules governing this feature.
 - **User Interface (Screens, Components & Interactions):**
   - Screens/views and navigation entry points.
@@ -99,8 +99,9 @@ Repeat this block for EVERY feature (`F-01`, `F-02`, ...):
 - Table mapping Requirement ID (`FR-01`, ...) -> Feature ID (`F-XX`) -> Priority (Must/Should/Could) -> Verification Method (Oracle / E2E / Contract / Formal).
 
 ## 2. Non-Functional Requirements (NFRs)
-- **Performance & Latency:** p50/p95/p99 targets, payload limits, cold-start/startup budgets, concurrency targets (distinguish measured legacy baseline vs. target requirement).
-- **Reliability & Availability:** Error budgets, idempotency requirements, retry/backoff policies, graceful degradation, backup/RPO/RTO.
+For each NFR, record **Measured Legacy Baseline** (observed or inferred) separately from **Target Requirement**. During Phase 3, leave Target as `provisional` or `TBD — pending user interview`. Finalize Target values only after Phase 4–6 sign-off.
+- **Performance & Latency:** p50/p95/p99, payload limits, cold-start/startup budgets, concurrency (baseline vs. target).
+- **Reliability & Availability:** Error budgets, idempotency, retry/backoff, graceful degradation, backup/RPO/RTO.
 - **Security:** Encryption in transit/at rest, secret management, CSRF/XSS/SSRF/injection defenses, session security, dependency hygiene.
 - **Observability:** Structured logging, metrics, distributed tracing, health/readiness endpoints, audit trails.
 - **Compliance & Privacy:** GDPR/CCPA/SOC2/HIPAA constraints, data residency, PII redaction, right-to-erasure.
@@ -110,7 +111,7 @@ Repeat this block for EVERY feature (`F-01`, `F-02`, ...):
 - Inbound/outbound APIs, webhooks, file import/export formats, third-party SaaS integrations, hardware/OS interfaces.
 
 ## 4. System Constraints & Acceptance Criteria
-- Hard operational/legal/budget constraints and release sign-off criteria.
+- Hard operational/legal/budget constraints and release sign-off criteria. Mark any constraint not confirmed by the user as `provisional` until Phase 6.
 ```
 
 ---
@@ -176,7 +177,7 @@ Create `05-tech-specs/README.md` indexing one file per major subsystem or featur
 
 - **Covers Features:** `F-XX`, `F-YY`
 - **Source Files:** List of exact files and key symbols
-- **Evidence Status:** `verified (runtime)` | `inferred (static)`
+- **Evidence Status:** `verified (runtime)` | `inferred (static)` | `unknown` (for `unknown`, state why and add to Open Questions)
 
 ## 1. Detailed Data Flow & Sequence
 - Mermaid `sequenceDiagram` or numbered step flow with `file:line` citations.
@@ -271,6 +272,7 @@ Mechanical checks to configure in the new repo *before* feature implementation b
 
 ## 3. Behavioral Oracle & Differential Testing Plan
 - How to run the legacy app and target app side-by-side against `oracle/` golden fixtures and API/UI snapshots.
+- Confirm fixtures are redacted (tokens/cookies/password hashes/PII → placeholders) and document placeholder conventions.
 - Exact pass/fail thresholds and intentional diff allowlist.
 
 ## 4. Adversarial & Fault-Injection Test Matrix

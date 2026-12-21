@@ -67,7 +67,7 @@ Read `references/verification-and-parity.md` before running anything.
 1. Attempt to build, boot, and exercise the existing app safely in an isolated local environment (test suite, API endpoints, UI routes, CLI commands, DB inspection). Never touch production data or external write endpoints.
 2. Use runtime execution to resolve every ambiguity static reading leaves behind: actual response shapes, auth cookie/header behavior, validation errors, default values, seed data, and UI states.
 3. Record a single runnable drive command and doctor check in `INDEX.md` so downstream rebuild agents are not a "brain in a vat".
-4. Capture domain-matched golden oracle artifacts under `oracle/` (API snapshots, golden I/O fixtures, DB state diffs, UI screenshots/traces) for critical flows.
+4. Capture domain-matched golden oracle artifacts under `oracle/` (API snapshots, golden I/O fixtures, DB state diffs, UI screenshots/traces) for critical flows. **Redact secrets and PII before persisting** (tokens, cookies, password hashes, real emails/names/payment data → stable placeholders); prefer synthetic seed data. See `references/verification-and-parity.md`.
 5. If the app cannot boot locally (missing secrets, proprietary infra, broken native deps), document the exact blocker, what was attempted, and mark affected behaviors `inferred (static)` or `unknown`.
 
 ### Phase 3: Extract Current-State Documentation
@@ -76,7 +76,7 @@ Read `references/document-templates.md` and write:
 
 1. `01-functional-spec.md` (FSD) — exhaustive list of every feature organised by feature, covering functionality, UI (screens, components, states, interactions, flows, responsive and accessibility behavior), backend operations (inputs, outputs, contracts, errors, side effects), stored data (entities, relationships, constraints, retention, invariants), authentication and authorization (actors, roles, sessions, permissions, trust boundaries), and packaging/distribution.
 2. **Mandatory FSD Tech-Leak Check:** Scan `01-functional-spec.md` for framework, library, database brand, ORM, language, or vendor names (e.g., React, FastAPI, Postgres, Prisma, Redux, JWT library names, Docker). Rewrite any leak in technology-agnostic domain terms. A coding agent reading only `01-functional-spec.md` plus target stack choices must be able to rebuild the entire app cleanly.
-3. `02-software-spec.md` (SSD) — system-level functional and non-functional requirements (performance, security, reliability, observability, compliance, scalability), external interfaces, constraints, and testable acceptance criteria.
+3. `02-software-spec.md` (SSD) — system-level FRs plus **measured legacy NFR baselines** (performance, security, reliability, observability, compliance, scalability), external interfaces, and observed constraints. Mark any *target* NFR, budget, or release criterion as `provisional` / `TBD — pending user interview`; do not invent signed-off targets here. Finalize them in Phase 6 after interview and sign-off.
 4. `03-architecture.md` — current application architecture (C4/component Mermaid diagrams, module ownership, dependency boundaries, layering, runtime topology, data flows, packaging/deployment).
 5. `04-existing-stack.md` — complete inventory of languages, runtimes, frameworks, UI libs, databases, ORMs, auth providers, infra, build/CI, third-party APIs, exact versions, plus the **Legacy Anti-Patterns, Bandaids & Git-History Hotspots** table from Phase 1.
 6. `05-tech-specs/` — `README.md` plus one focused file per major subsystem or feature detailing data flows, algorithms, caching, queues/jobs, webhooks, external integrations, error handling, edge cases, and hidden business rules with `file:line` citations.
@@ -89,7 +89,7 @@ Read `references/probe-and-research-guide.md` and interview the user before maki
 1. Map target decisions as a **design tree** and work it in **rounds**.
 2. In each round, ask only the current **frontier** (questions whose prerequisites are settled). Number every question, give a concrete recommended answer, and word it so "yes" accepts the recommendation.
 3. Never ask the user for facts you can observe in the repo or look up in documentation. Reserve questions strictly for decisions, constraints, and priorities.
-4. Continue for as many rounds as needed until the frontier is empty: parity bar, target backend/runtime, data/storage, frontend/UI direction, auth/identity, packaging/hosting, scale/compliance, team constraints, and non-goals.
+4. Continue for as many rounds as needed until the frontier is empty: parity bar, target backend/runtime, data/storage, frontend/UI direction, auth/identity, packaging/hosting, scale/compliance, team constraints, NFR/SLA targets, and non-goals.
 
 ### Phase 5: Research Before Committing
 
@@ -101,10 +101,11 @@ Before locking any target architecture or stack choice:
 
 ### Phase 6: Shared Understanding, Optional UI Mockups & Sign-Off
 
-1. Play back the full rebuild plan in plain words ("in my own words"): app scope, parity bar, intentional changes or cuts, target architecture and stack, UI/UX direction, data/auth migration approach, and top risks.
+1. Play back the full rebuild plan in plain words ("in my own words"): app scope, parity bar, intentional changes or cuts, target architecture and stack, UI/UX direction, data/auth migration approach, NFR/SLA targets, and top risks.
 2. If the migration changes UI/UX or introduces a new frontend stack, offer to generate self-contained interactive HTML mockups under `docs/reverse-engineering/mockups/` for core user flows so the user can visually align before any production code is written.
 3. Wait for explicit user sign-off on the shared understanding. Do not silently assume unresolved branches.
-4. Write `07-target-architecture-and-stack.md` including verified stack table, target C4 architecture, ADRs, rejected alternatives, and day-one Inverted Pyramid guardrails (types, lints, CI gates) to bake into the new repo.
+4. **Finalize `02-software-spec.md`:** Replace every `provisional` / `TBD` target NFR, constraint, and acceptance criterion with the signed-off values from the interview. Keep measured legacy baselines intact and clearly labeled.
+5. Write `07-target-architecture-and-stack.md` including verified stack table, target C4 architecture, ADRs, rejected alternatives, and day-one Inverted Pyramid guardrails (types, lints, CI gates) to bake into the new repo.
 
 ### Phase 7: Migration Plan, Parity Matrix & Quality Gate
 
@@ -120,7 +121,9 @@ Before locking any target architecture or stack choice:
    - [ ] Zero framework/library/language leaks in `01-functional-spec.md`.
    - [ ] Every feature in `01-functional-spec.md` has a row in the Feature-Parity Matrix in `08-migration-and-parity-plan.md`.
    - [ ] Every claim carries `file:line`, git SHA, or runtime evidence (or is marked `unknown`).
+   - [ ] Oracle fixtures under `oracle/` are redacted (no live tokens, password hashes, or real PII).
    - [ ] All legacy bandaids/suppressions from `04-existing-stack.md` have a target root-cause resolution.
    - [ ] Implicit state machines are documented with invariants and illegal-state checks in `06-state-machines.md`.
+   - [ ] Target NFRs/constraints in `02-software-spec.md` are finalized (no remaining `provisional`/`TBD` after sign-off).
    - [ ] All target stack choices in `07-target-architecture-and-stack.md` were verified via current docs and explicitly signed off by the user.
    - [ ] Every file linked from `INDEX.md` exists and is non-empty.
