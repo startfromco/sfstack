@@ -104,7 +104,7 @@ Then run `python3 <skill-dir>/scripts/pack.py slices --repo <repo>`. It prints s
 2. Dispatch **feature writers** (about 5 related features each) and one **document author** each for: `01-functional-spec/README.md`, `02-software-spec.md`, `03-architecture.md`, `04-existing-stack.md`, `06-state-machines.md`, `05-tech-specs/README.md`.
 3. Run `pack.py check --repo <repo> --stage spec`.
 4. Dispatch **checkers** (about 5 features each, plus one for `01-functional-spec/README.md` and `oracle/`, and one for documents 02, 03, 04 and 06). They are always different workers from the authors. The `check` column of `features.tsv` says which features are checked in full.
-5. Send failures from steps 3 and 4 to fix workers by pointing at the file in `.work/checks/` (`pack.py` saves its full list as `pack-check.md`), then recheck. After two rounds, record what remains as an open question.
+5. Send failures from steps 3 and 4 to fix workers by pointing at the file in `.work/checks/` (`pack.py` saves its full list as `pack-check.md`). Each fix worker owns the documents it corrects and one file you name in its brief for findings it rejects, such as `.work/checks/disputed-1.md`, with a new number for every fix worker. Then recheck, passing the checker the original check files and those disputed files. After two rounds, record what remains as an open question.
 
 **Done:** the spec check passes and every feature has a checker verdict, or its gap is an open question.
 

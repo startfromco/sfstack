@@ -183,7 +183,8 @@ def check(repo, pack, work, stage):
                 continue  # host:port, not a citation
             if path not in lengths:
                 target = repo / path
-                lengths[path] = len(read(target).splitlines()) if target.is_file() else None
+                inside = target.resolve().is_relative_to(repo)  # not /tmp/a.md or ../a.md
+                lengths[path] = len(read(target).splitlines()) if inside and target.is_file() else None
             if lengths[path] is None:
                 broken.append(f"{rel}: {m.group(0)} (no such file)")
             elif last > lengths[path] or int(m.group(2)) < 1:

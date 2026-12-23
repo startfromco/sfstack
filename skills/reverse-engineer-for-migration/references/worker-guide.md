@@ -147,11 +147,13 @@ You did not write what you are checking; your job is to find where it is wrong. 
 - **`oracle/`:** open every file, including fixtures, screenshots and the scripts and output in `probes/`, and look for unredacted personal data, session cookies and credentials. The script only recognises common token formats.
 - **07 and 08:** every stack choice traces to `.work/research/` and `.work/decisions.md`; data and auth migration is checked in full.
 
+On a recheck, read the check files and disputed-findings files your brief lists, and settle each dispute from the source.
+
 Write `.work/checks/<assignment>.md`: per item, a verdict (`PASS` or `FAIL`), then each wrong claim or omission with what the document says, what the evidence shows, and the citation. A documented defect presented as normal behaviour, and a feature spec that contradicts a planned fix elsewhere in the pack, are both failures. Change nothing else. Report the pass and fail counts and which IDs failed.
 
 ## Role: Fix worker
 
-Read the check file you are given, confirm each finding against the source, and correct the documents you own. If a finding is itself wrong, leave the document and explain why in `.work/checks/<assignment>-disputed.md`, which you own. A checker doing a recheck reads that file first and settles the dispute from the source.
+Read the check file you are given, confirm each finding against the source, and correct the documents you own. If a finding is itself wrong, leave the document and explain why in the disputed-findings file your brief names.
 
 ## Role: Interview preparer
 
