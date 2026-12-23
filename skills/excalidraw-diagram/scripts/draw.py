@@ -219,6 +219,18 @@ def validate(spec, palette):
                 bad.append(f'{name}: "{key}" is empty')
             bad += [f'{name}: "{key}" names unknown id {ref!r}' for ref in refs
                     if not isinstance(ref, str) or ref not in items]
+    first = next((n for n, i in items.items() if i.get("kind") != "zone"), None)
+    needs = {}
+    for name, item in items.items():
+        places = [k for k in (*PLACES, "around") if k in item]
+        if not places and name != first and item.get("kind") != "zone":
+            bad.append(f"{name}: has no position; add one of {list(PLACES)}")
+        needs[name] = {ref for k in places if k != "at" for ref in as_list(item[k])
+                       if isinstance(ref, str) and ref in items}
+    while ready := {name for name, refs in needs.items() if not refs & needs.keys()}:
+        needs = {name: refs for name, refs in needs.items() if name not in ready}
+    if needs:
+        bad.append(f"these items are placed in a loop, or behind one: {sorted(needs)}")
     for n, arrow in enumerate(arrows):
         where = f"arrows[{n}]"
         if not isinstance(arrow, dict):
@@ -276,18 +288,14 @@ def natural_size(item, text):
 
 
 def place(items, texts):
-    """Resolve positions in dependency order, so items may be listed in any order."""
+    """Resolve positions in dependency order. `validate` made sure that every item can be placed."""
     boxes, waiting = {}, dict(items)
-    first = next(iter(n for n, i in items.items() if i.get("kind") != "zone"), None)
     while waiting:
-        moved = False
         for name, item in list(waiting.items()):
             key = next((k for k in (*PLACES, "around") if k in item), "at")
             refs = [] if key == "at" else as_list(item[key])
             if any(ref not in boxes for ref in refs):
                 continue
-            if key == "at" and "at" not in item and name != first:
-                raise SpecError(f"{name}: has no position; add one of {list(PLACES)}")
             if key == "around":
                 inner, pad = union([boxes[r] for r in refs]), 28
                 title = texts.get(name)
@@ -313,9 +321,6 @@ def place(items, texts):
                 kind = SHAPES.get(item.get("kind", "box"), "rectangle")
                 boxes[name] = Box(x + dx, y + dy, w, h, kind)
             del waiting[name]
-            moved = True
-        if not moved:
-            raise SpecError(f"these items are placed relative to each other in a loop: {sorted(waiting)}")
     return boxes
 
 
@@ -447,6 +452,7 @@ def skeletons(spec, items, boxes, texts, palette):
                 "fontFamily": look["font"], "strokeColor": color, **extra}
 
     # Bigger zones first, so nested ones stay visible.
+    # Generated ids contain ":", which item ids may not, so the two never collide.
     zones = sorted((n for n, i in items.items() if i.get("kind") == "zone"),
                    key=lambda n: -boxes[n].w * boxes[n].h)
     for name in zones + [n for n in items if n not in zones]:
@@ -472,14 +478,16 @@ def skeletons(spec, items, boxes, texts, palette):
             el["roundness"] = ROUND
         out.append(el)
         if kind == "zone" and text:
-            out.append(words(f"{name}-title", texts[name]["text"], box.x + 28, box.y + 20, size, tone["stroke"]))
+            el["groupIds"] = [f"{name}:group"]  # so the title moves with its zone
+            out.append(words(f"{name}:title", texts[name]["text"], box.x + 28, box.y + 20, size, tone["stroke"],
+                             groupIds=el["groupIds"]))
         elif kind == "code":
             # Free text keeps indentation and line breaks exactly; a bound label would rewrap them.
-            out.append({**words(f"{name}-text", text, box.x + 18, box.y + 16, size, palette["code"]["text"]),
-                        "fontFamily": MONO, "groupIds": [f"{name}-group"]})
-            el["groupIds"] = [f"{name}-group"]
+            out.append({**words(f"{name}:text", text, box.x + 18, box.y + 16, size, palette["code"]["text"]),
+                        "fontFamily": MONO, "groupIds": [f"{name}:group"]})
+            el["groupIds"] = [f"{name}:group"]
         elif text:
-            el["label"] = {"id": f"{name}-label", "text": text, "fontSize": size, "strokeColor": ink,
+            el["label"] = {"id": f"{name}:label", "text": text, "fontSize": size, "strokeColor": ink,
                            "fontFamily": look["font"], "roughness": look["roughness"]}
 
     arrows = spec.get("arrows", [])
@@ -501,7 +509,7 @@ def skeletons(spec, items, boxes, texts, palette):
         points = route(arrow, arrows, boxes, offset)
         (x0, y0), stroke = points[0], palette["tones"][arrow.get("tone", "plain")]["stroke"]
         xs, ys = zip(*points)
-        el = {"type": "arrow", "id": f"arrow-{n}", "x": x0, "y": y0, "width": max(xs) - min(xs),
+        el = {"type": "arrow", "id": f"arrow:{n}", "x": x0, "y": y0, "width": max(xs) - min(xs),
               "height": max(ys) - min(ys), "points": [[x - x0, y - y0] for x, y in points],
               "strokeColor": stroke, "strokeWidth": arrow.get("weight", 2), "roughness": look["roughness"],
               "startArrowhead": "arrow" if arrow.get("head") == "both" else None,
@@ -513,7 +521,7 @@ def skeletons(spec, items, boxes, texts, palette):
             if items[ref].get("kind") == "text":
                 el[end].update(type="text", text=texts[ref]["text"])
         if arrow.get("text"):
-            el["label"] = {"id": f"arrow-{n}-label", "text": arrow["text"], "fontSize": ARROW_FONT,
+            el["label"] = {"id": f"arrow:{n}:label", "text": arrow["text"], "fontSize": ARROW_FONT,
                            "fontFamily": look["font"], "strokeColor": ink}
         out.append(el)
     return out
@@ -538,13 +546,14 @@ def check(elements):
     shapes = [e for e in els if e["type"] in ("rectangle", "ellipse", "diamond", "image")]
     lines = [e for e in els if e["type"] in ("arrow", "line") and len(e.get("points") or []) > 1]
     owner = {t["id"]: t.get("containerId") for t in texts}
-    for t in texts:  # a code block is a shape grouped with its text
+    for t in texts:  # a code block or titled zone is a shape grouped with its text
         if not owner[t["id"]] and t.get("groupIds"):
             owner[t["id"]] = next((s["id"] for s in shapes if s.get("groupIds") == t["groupIds"]
                                    and box[s["id"]].holds(box[t["id"]])), None)
     # A shape drawn around other things is a background: arrows and text may enter it.
     backgrounds = {s["id"] for s in shapes for o in shapes + texts
                    if o is not s and owner.get(o["id"]) != s["id"] and box[s["id"]].holds(box[o["id"]])}
+    solid = {s["id"] for s in shapes} - backgrounds  # reported as the shape, not again as its text
     found = []
 
     def label(el):
@@ -599,7 +608,7 @@ def check(elements):
         dots = [(p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n) for p, q in zip(pts, pts[1:])
                 for n in [max(1, int(math.dist(p, q) // 4))] for k in range(n + 1)]
         for o in shapes + texts:
-            if o["id"] in ends | backgrounds or owner.get(o["id"]) in ends | {e["id"]} | {s["id"] for s in shapes}:
+            if o["id"] in ends | backgrounds or owner.get(o["id"]) in ends | {e["id"]} | solid:
                 continue
             if e["type"] == "line" and o["type"] == "ellipse" and o["width"] <= 24:
                 continue  # marker dots sit on lines
@@ -734,7 +743,10 @@ def measured(elements, browser):
     real = {}
     for e, size in zip(texts, sizes):
         shift = {"left": 0, "center": 0.5, "right": 1}.get(e.get("textAlign"), 0)
-        real[e["id"]] = {**e, "x": e["x"] + (e["width"] - size["w"]) * shift, "width": size["w"]}
+        drop = {"top": 0, "middle": 0.5, "bottom": 1}.get(e.get("verticalAlign"), 0)
+        h = (e["text"].count("\n") + 1) * e["fontSize"] * e["lineHeight"] if e.get("lineHeight") else size["h"]
+        real[e["id"]] = {**e, "x": e["x"] + (e["width"] - size["w"]) * shift, "width": size["w"],
+                         "y": e["y"] + (e["height"] - h) * drop, "height": h}
     return [real.get(e["id"], e) for e in elements]
 
 
