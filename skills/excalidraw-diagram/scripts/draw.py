@@ -341,8 +341,9 @@ def aim(a, b, offset):
         start_a, depth_a, start_b, depth_b = spans[1 - axis]
         apart = start_a + depth_a <= start_b or start_b + depth_b <= start_a
         small = p[axis] if len_a < len_b else q[axis]
-        # A box can be met anywhere along its side; a round or pointed shape only near its centre.
-        boxy = a.shape == b.shape == "rectangle" and lo + 16 <= small <= hi - 16
+        # The line runs through the smaller item's centre, so only the larger one must be a box:
+        # a box can be met anywhere along its side, a round or pointed shape only near its centre.
+        boxy = (b if len_a < len_b else a).shape == "rectangle" and lo + 16 <= small <= hi - 16
         if apart and hi > lo and (boxy or abs(q[axis] - p[axis]) < 0.5 * min(len_a, len_b)):
             p[axis] = q[axis] = min(max(small, lo), hi)
             straight = axis
