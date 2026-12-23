@@ -1,0 +1,17 @@
+{
+  "canvas": "#ffffff",
+  "ink": "#1c2430",
+  "muted": "#5a6675",
+  "tones": {
+    "plain": { "fill": "#ffffff", "stroke": "#3a4656" },
+    "gray": { "fill": "#eceff3", "stroke": "#5a6675" },
+    "blue": { "fill": "#dcebfd", "stroke": "#1f5fb0" },
+    "teal": { "fill": "#d3f1ee", "stroke": "#12716a" },
+    "green": { "fill": "#ddf3dc", "stroke": "#2c7136" },
+    "amber": { "fill": "#fdeec6", "stroke": "#8a5a00" },
+    "red": { "fill": "#fcdfdc", "stroke": "#b0322a" },
+    "violet": { "fill": "#e9e2fb", "stroke": "#6241b3" }
+  },
+  "zone": "#f7f8fa",
+  "code": { "fill": "#1f2733", "text": "#e4eaf2" }
+}
