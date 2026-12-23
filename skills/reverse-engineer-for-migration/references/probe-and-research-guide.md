@@ -2,6 +2,8 @@
 
 Never guess the user's target architecture or tech stack. Interview the user systematically until every decision branch is settled, verify every proposed technology against current documentation before committing, and confirm shared understanding before finalizing `07-target-architecture-and-stack.md`.
 
+Section 1 and 2 are for preparing and running the interview, section 3 for researchers, section 4 for the playback.
+
 ---
 
 ## 1. Design-Tree Interview Protocol
@@ -9,7 +11,7 @@ Never guess the user's target architecture or tech stack. Interview the user sys
 Model the target architecture decisions as a **design tree** where settled answers unlock downstream questions. Work the tree in **rounds**:
 
 1. **Ask only the current frontier** — questions whose prerequisites are already answered. Do not ask downstream questions that depend on an unanswered question in the same round.
-2. **Never ask for facts you can look up.** Inspect the repo, package manifests, or public docs yourself. Reserve questions strictly for human decisions, priorities, and constraints.
+2. **Never ask for facts you can look up.** The interview preparer settles these from the repo, manifests or public docs first. Reserve questions strictly for human decisions, priorities, and constraints.
 3. **Format every question cleanly:**
    - Number each question (`Q1`, `Q2`, ...).
    - Provide a concise, concrete **recommended answer** grounded in what you observed in the codebase.
@@ -90,4 +92,4 @@ When the interview frontier is empty and research is complete:
    - How 100% parity will be verified (oracle + tests).
    - Top 3–5 risks and open questions.
 2. **Optional Interactive HTML Mockups (Speedpainting):** If the rebuild changes the UI stack or modernizes the UX, offer to generate self-contained HTML mockups under `docs/reverse-engineering/mockups/` covering the 2–4 core user flows (including empty, loading, error, and populated states) so the user can click through and align visually before writing production code.
-3. **Explicit Sign-Off:** Ask the user to confirm shared understanding (or flag corrections) before finalizing target NFRs in `02-software-spec.md`, then `07-target-architecture-and-stack.md` and `08-migration-and-parity-plan.md`.
+3. **Explicit Sign-Off:** Ask the user to confirm shared understanding (or flag corrections) before any of it is written into the pack.

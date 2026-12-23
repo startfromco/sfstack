@@ -1,6 +1,6 @@
 # Running the Codebase, Behavioral Oracle & Parity Verification
 
-Static code reading misses runtime truth: environment defaults, middleware ordering, serialization quirks, implicit state transitions, and real UI states. Use this guide in Phase 2 and Phase 7 to verify behavior directly and build a reusable parity oracle for the rebuild.
+Static code reading misses runtime truth: environment defaults, middleware ordering, serialization quirks, implicit state transitions, and real UI states. Sections 1–2 are for the runtime operator, section 3 for analysts and the state-machine author, sections 2 and 4 for the migration-plan author.
 
 ---
 
@@ -13,7 +13,7 @@ Static code reading misses runtime truth: environment defaults, middleware order
    - Verify whether any "dry-run" or "dev" mode still makes outbound network calls before trusting it.
 3. **Create a Doctor Check & Runnable Drive Command:**
    - **Doctor check:** One read-only command confirming the app is up, migrated, seeded, and serving the right build.
-   - **Drive command:** One command (or short script in `oracle/`) that boots the app cleanly from scratch and exercises at least one real user flow. Record both in `INDEX.md` so rebuild agents have "hands and eyes".
+   - **Drive command:** One command (or short script in `oracle/`) that boots the app cleanly from scratch and exercises at least one real user flow. Record both in `.work/notes/runtime.md`; they are published in `INDEX.md` so rebuild agents have "hands and eyes".
 4. **Probe Ambiguities:**
    - Run the existing test suite and record pass/fail counts and coverage gaps.
    - Exercise real API endpoints, CLI commands, or UI screens to confirm response payloads, status codes, validation errors, headers/cookies, and DB side effects.
@@ -21,7 +21,7 @@ Static code reading misses runtime truth: environment defaults, middleware order
 5. **Label Evidence Honestly:**
    - `verified (runtime)`: Directly observed from running the app or tests.
    - `inferred (static)`: Read from source code without runtime execution.
-   - `unknown`: Could not be verified (state why and add to Open Questions).
+   - `unknown`: Could not be verified (state why, and list it in your notes under Open questions).
 6. **Clean Up Without Deleting Proof:** Tear down only processes you started (by PID, never `pkill` by generic name) and keep redacted oracle artifacts under `docs/reverse-engineering/oracle/`.
 
 ---
@@ -40,10 +40,13 @@ Treat the running legacy application as a **golden behavioral oracle** (the same
    - Strip or syntheticize PII (emails, names, phone numbers, addresses, payment details) while preserving shape and validation-relevant structure.
    - Prefer seeded synthetic accounts over real user data. Never commit production dumps or live credentials.
    - Note redaction conventions in `oracle/README.md` so the differential harness knows which fields are intentionally placeholder.
-3. **Define the Differential Harness Plan** in `08-migration-and-parity-plan.md`:
+3. **Save Outputs, Not Just Scripts:** Commit-ready results belong next to the script that made them. A rebuild team may not be able to run the legacy app, so an oracle that must be regenerated is not an oracle.
+4. **Baselines:** Record accessibility results per screen and timings for the slowest interactions at a realistic data size, with the machine and method. Parity targets such as "no slower than today" cannot be checked without them.
+5. **One Compare Command:** It replays the journey against a build given by path or URL, normalises volatile fields, compares outputs with the golden files, and exits non-zero on any difference outside the allowlist. Keep the allowlist in a file under `oracle/`: it starts with volatile fields only, and the migration plan adds the intentional changes.
+6. **Define the Differential Harness Plan** in `08-migration-and-parity-plan.md`:
    - Specify how the rebuild agent will replay the same inputs against both the legacy oracle (or captured golden fixtures) and the new implementation.
    - Document an explicit **Intentional Diff Allowlist** (e.g., timestamps, generated UUIDs, fixed legacy bug responses, modernized UI copy) so every unexpected diff fails the gate loudly.
-4. **Prove Gates Can Fail:** Every parity check or contract test must be verified to fail when behavior regresses (never trust a check you have not seen fail).
+7. **Prove Gates Can Fail:** Every parity check or contract test must be verified to fail when behavior regresses (never trust a check you have not seen fail). Run the compare command against the unmodified app (it passes) and against a deliberately altered output (it fails).
 
 ---
 
