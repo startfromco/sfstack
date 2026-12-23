@@ -78,7 +78,7 @@ For each conceptual entity:
 
 ```markdown
 # F-XX: <Feature Name>
-- **Evidence:** `verified (runtime)` | `inferred (static)` | `unknown` (for `unknown`, state why), with links to the `../05-tech-specs/` sections that hold the source citations
+- **Evidence:** <the one label that fits the feature as a whole, first on this line: `verified (runtime)`, `inferred (static)` or `unknown`>, then any parts that differ and why, with links to the `../05-tech-specs/` sections that hold the source citations
 - **User Goal & Business Rules:** Numbered, falsifiable rules governing this feature.
 - **User Interface (Screens, Components & Interactions):**
   - Screens/views and navigation entry points.

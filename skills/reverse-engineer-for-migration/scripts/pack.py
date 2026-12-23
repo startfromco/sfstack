@@ -125,7 +125,9 @@ def slices_cmd(work, show):
     print(f"{len(work_slices)} slices (at the size limit, {fewest} would hold everything)")
     if len(work_slices) > max(3, 2 * fewest):
         print("NOTE slices are small: merge neighbours, each one costs a worker")
-    bad = problem("oversized slices", oversized)
+    bad = problem("slice names (use a-z, 0-9 and hyphens; not readme)",
+                  sorted({s for s, _ in rules if s == "readme" or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", s)}))
+    bad += problem("oversized slices", oversized)
     bad += problem("files in no slice", orphans)
     bad += problem("slices that match no files", sorted({s for s, _ in rules} - set(slices)))
     print("Slices OK" if not bad else "Slices need work")
@@ -175,6 +177,8 @@ def check(repo, pack, work, stage):
         for m in CITE.finditer(citable):
             path, last = m.group(1), int(m.group(3) or m.group(2))
             path = spaced.get(path, path)
+            if path[0] in "([" and not (repo / path).is_file():
+                path = path[1:]  # "(src/a.ts:4)"; a real "(group)/a.ts" is kept above
             if "/" not in path and "." in path and Path(path).suffix not in suffixes:
                 continue  # host:port, not a citation
             if path not in lengths:
@@ -209,17 +213,20 @@ def check(repo, pack, work, stage):
 
     if stage == "final":
         plan = pack / "08-migration-and-parity-plan.md"
-        matrix = "\n".join(x for x in read(plan).splitlines() if x.lstrip().startswith("|")) if plan.is_file() else ""
+        section = re.search(r"^#+ .*parity.*matrix.*\n((?:(?!#+ ).*\n?)*)", read(plan) if plan.is_file() else "", re.I | re.M)
+        matrix = {x.strip().strip("|").split("|")[0].strip(" `*") for x in section.group(1).splitlines()
+                  if x.lstrip().startswith("|")} if section else set()
         bad += problem("features with no parity-matrix row",
-                       [i for i in ids if not re.search(rf"\b{re.escape(i)}\b", matrix)])
+                       [i for i in ids if i not in matrix])
         bad += problem("target fields still pending", [
             f"{p.name}:{n}" for p in docs if p.parent == pack
-            for n, line in enumerate(read(p).splitlines(), 1) if re.search(r"\bTBD\b", line)])
+            for n, line in enumerate(read(p).splitlines(), 1) if "TBD (after sign-off)" in line])
 
     labels = Counter()
     for name in planned & written:
         line = next((x for x in read(fsd / name).splitlines() if "Evidence" in x), "")
-        labels.update(k for k in ("verified (runtime)", "inferred (static)", "unknown") if k in line)
+        label = re.search(r"verified \(runtime\)|inferred \(static\)|unknown", line)
+        labels[label.group(0) if label else "no label"] += 1
     print("Feature evidence: " + ", ".join(f"{k} {n}" for k, n in labels.items()))
     (work / "checks").mkdir(exist_ok=True)
     (work / "checks" / "pack-check.md").write_text("\n".join(FULL) or "No problems.\n", encoding="utf-8")

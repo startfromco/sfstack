@@ -16,7 +16,7 @@ You are one worker in a managed run. Read "Rules for every worker" and your own 
 
 **Do the assignment yourself.** Do not start further subagents.
 
-**Write only the files you own.** Leave legacy source code unchanged. If another document needs a change, say so in your report.
+**Write only the files you own:** those your brief lists, plus any your role section says you own. Leave legacy source code unchanged. If another document needs a change, say so in your report.
 
 **Stay under about 120k tokens.** Search first, then read the ranges you need. If the assignment will not fit, stop early, save what is finished, and report `SPLIT` with a proposed division.
 
@@ -43,7 +43,7 @@ NEEDS MANAGER: <blockers, user decisions, or "none">
 
 1. Run `python3 <skill>/scripts/pack.py inventory --repo <repo>`. It writes `.work/inventory.tsv` (path, estimated tokens, kind) and prints totals by directory.
 2. Identify entry points, routes, handlers, schemas, auth, jobs, config, build and CI well enough to see the subsystem boundaries.
-3. Write `.work/slices.tsv`, one `slice-name<TAB>path-pattern` per line. `*` matches across `/`, and the first matching line wins, so put specific patterns first. Slice along subsystem boundaries. Keep tests with the code they cover, because they document behaviour. A slice name becomes a file name: lowercase with hyphens.
+3. Write `.work/slices.tsv`, one `slice-name<TAB>path-pattern` per line. `*` matches across `/`, and the first matching line wins, so put specific patterns first. Slice along subsystem boundaries. Keep tests with the code they cover, because they document behaviour. A slice name becomes a file name: lowercase with hyphens, and not `readme`, which is the index.
    Aim for 35k–60k tokens per slice, merging small neighbouring subsystems. Every slice costs a worker and part of the manager's context, so a 10k slice is waste.
 4. Put design docs and decision records with the code they describe, because they state intent. Files with no migration value (vendored or generated code, stale plans) go in a slice named `skip`. Report what you skipped.
 5. Run `pack.py slices --repo <repo>` until nothing is unassigned or oversized. A single file over the limit gets its own slice.
@@ -93,8 +93,10 @@ What static reading could not settle, and each suspected defect, as something to
 
 Read sections 1 and 2 of `verification-and-parity.md` before running anything. You are the only worker running the app.
 
+Build, seed and run in a disposable copy of the repo outside the original, because analysts are reading and citing the original while you work. Record the copy's path in `runtime.md` so later assignments reuse it, and cite paths as they are in the original.
+
 - **Assignment "boot":** build, seed and start the app in isolation, run the existing tests, and write `.work/notes/runtime.md` with the doctor check, drive command, test results and coverage gaps. If it cannot boot, record the exact blocker and what you tried.
-- **Assignment "probe":** collect `## Runtime questions` from every file in `.work/notes/`, answer them by running the app, and append the answers to `runtime.md`, keyed by slice. Start with the suspected defects that lose or corrupt data. Save probe scripts and their output under `oracle/probes/`. Correct any tech spec the runtime contradicts, and upgrade evidence labels you confirmed.
+- **Assignment "probe":** collect `## Runtime questions` from the notes of the slices in your assignment, skip any `runtime.md` already answers, answer them by running the app, and append the answers to `runtime.md`, keyed by slice. Start with the suspected defects that lose or corrupt data. Save probe scripts and their output under `oracle/probes/`. You also own the tech specs of those slices, whose analysts have finished: correct what the runtime contradicts, and upgrade evidence labels you confirmed.
 - **Assignment "oracle":** build what a rebuild team will replay, following section 2 of `verification-and-parity.md`: one scripted journey through the critical flows, its golden outputs and screenshots, accessibility and performance baselines, and a compare command. List in `oracle/README.md` what it does not cover.
 
 In every case, install tooling outside the pack or remove it afterwards (no `node_modules` under `oracle/`), and stop every process you started.
@@ -118,7 +120,7 @@ Then reread each file for technology leaks (languages, frameworks, libraries, da
 
 ## Role: Document author
 
-You own one document. Follow its template in `document-templates.md`. Gather inputs by extracting the relevant heading from every note rather than reading the notes whole, then follow links into tech specs for detail.
+You own the document in your assignment, or several when the assignment is to fill in target-side fields. Follow its template in `document-templates.md`. Gather inputs by extracting the relevant heading from every note rather than reading the notes whole, then follow links into tech specs for detail.
 
 | Document | Main inputs |
 | --- | --- |
@@ -142,14 +144,14 @@ You did not write what you are checking; your job is to find where it is wrong. 
 - **`full` feature:** check every claim.
 - **Every feature:** also open its source files and look for behaviour the spec omits. Omissions are how parity is lost.
 - **Documents:** check every claim about authentication, payments, permissions or data migration, plus 15 others spread across the sections, and internal consistency.
-- **`oracle/`:** open every fixture and screenshot and look for unredacted personal data, session cookies and credentials. The script only recognises common token formats.
+- **`oracle/`:** open every file, including fixtures, screenshots and the scripts and output in `probes/`, and look for unredacted personal data, session cookies and credentials. The script only recognises common token formats.
 - **07 and 08:** every stack choice traces to `.work/research/` and `.work/decisions.md`; data and auth migration is checked in full.
 
 Write `.work/checks/<assignment>.md`: per item, a verdict (`PASS` or `FAIL`), then each wrong claim or omission with what the document says, what the evidence shows, and the citation. A documented defect presented as normal behaviour, and a feature spec that contradicts a planned fix elsewhere in the pack, are both failures. Change nothing else. Report the pass and fail counts and which IDs failed.
 
 ## Role: Fix worker
 
-Read the check file you are given, confirm each finding against the source, and correct the documents you own. If a finding is itself wrong, leave the document and say so in one line at the end of the check file.
+Read the check file you are given, confirm each finding against the source, and correct the documents you own. If a finding is itself wrong, leave the document and explain why in `.work/checks/<assignment>-disputed.md`, which you own. A checker doing a recheck reads that file first and settles the dispute from the source.
 
 ## Role: Interview preparer
 

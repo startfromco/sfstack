@@ -87,13 +87,13 @@ Then run `python3 <skill-dir>/scripts/pack.py slices --repo <repo>`. It prints s
 
 **Ask the user once before the main batch.** Show the slices, the expected number of workers and sessions, and that the legacy app will be run locally. Wait for approval.
 
-**Large repos:** when slices alone exceed about 40, have the scout group slices into areas. Run Phase 2 and the catalogue step one area at a time, updating `state.md` after each, with a new session between areas. The boot and oracle assignments happen once, for the first and last area; probe runs per area.
+**Large repos:** when slices alone exceed about 40, have the scout group slices into areas. Run Phase 2 and the catalogue step one area at a time, updating `state.md` after each, with a new session between areas. The boot and oracle assignments happen once, for the first and last area; probe runs per area, with that area's slices named in its assignment.
 
 **Done:** every source and documentation file belongs to a slice, no slice is over the limit, and the user has approved.
 
 ### Phase 2: Analyse
 
-1. Dispatch one **analyst** per slice. Each writes `05-tech-specs/<slice>.md` and `.work/notes/<slice>.md`. Alongside them, dispatch one **runtime operator** with the assignment "boot".
+1. Dispatch one **analyst** per slice. Each writes `05-tech-specs/<slice>.md` and `.work/notes/<slice>.md`. Alongside them, dispatch one **runtime operator** with the assignment "boot", which works in a disposable copy of the repo.
 2. When both have finished, dispatch the **runtime operator** twice more, one after the other: "probe" settles the analysts' runtime questions and reproduces suspected defects, then "oracle" builds the replayable parity oracle. They are separate workers because one worker doing both runs short and leaves the oracle thin. If boot was blocked, skip both; affected behaviour stays `inferred (static)`.
 
 **Done:** every slice has both files, and `.work/notes/runtime.md` holds either a working drive command or the exact blocker. If the app runs, `oracle/` holds saved outputs and a comparison command that has been seen to pass and to fail.
