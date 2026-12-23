@@ -21,7 +21,7 @@ Static code reading misses runtime truth: environment defaults, middleware order
 5. **Label Evidence Honestly:**
    - `verified (runtime)`: Directly observed from running the app or tests.
    - `inferred (static)`: Read from source code without runtime execution.
-   - `unknown`: Could not be verified (state why and add to Open Questions).
+   - `unknown`: Could not be verified (state why, and list it in your notes under Open questions).
 6. **Clean Up Without Deleting Proof:** Tear down only processes you started (by PID, never `pkill` by generic name) and keep redacted oracle artifacts under `docs/reverse-engineering/oracle/`.
 
 ---
@@ -42,7 +42,7 @@ Treat the running legacy application as a **golden behavioral oracle** (the same
    - Note redaction conventions in `oracle/README.md` so the differential harness knows which fields are intentionally placeholder.
 3. **Save Outputs, Not Just Scripts:** Commit-ready results belong next to the script that made them. A rebuild team may not be able to run the legacy app, so an oracle that must be regenerated is not an oracle.
 4. **Baselines:** Record accessibility results per screen and timings for the slowest interactions at a realistic data size, with the machine and method. Parity targets such as "no slower than today" cannot be checked without them.
-5. **One Compare Command:** It replays the journey against a build given by path or URL, normalises volatile fields, compares outputs with the golden files, and exits non-zero on any difference outside the allowlist.
+5. **One Compare Command:** It replays the journey against a build given by path or URL, normalises volatile fields, compares outputs with the golden files, and exits non-zero on any difference outside the allowlist. Keep the allowlist in a file under `oracle/`: it starts with volatile fields only, and the migration plan adds the intentional changes.
 6. **Define the Differential Harness Plan** in `08-migration-and-parity-plan.md`:
    - Specify how the rebuild agent will replay the same inputs against both the legacy oracle (or captured golden fixtures) and the new implementation.
    - Document an explicit **Intentional Diff Allowlist** (e.g., timestamps, generated UUIDs, fixed legacy bug responses, modernized UI copy) so every unexpected diff fails the gate loudly.

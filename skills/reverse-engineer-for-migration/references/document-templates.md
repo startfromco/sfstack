@@ -191,7 +191,7 @@ Leave "Target Fix in Rebuild" as `TBD (after sign-off)` until `07` exists; "Root
 
 - **Purpose:** One sentence (feature IDs are mapped in `README.md`, because they are assigned after this file is written)
 - **Source Files:** List of exact files and key symbols
-- **Evidence Status:** `verified (runtime)` | `inferred (static)` | `unknown` (for `unknown`, state why and add to Open Questions)
+- **Evidence Status:** `verified (runtime)` | `inferred (static)` | `unknown` (for `unknown`, state why, and list it in your notes under Open questions)
 
 ## 1. Detailed Data Flow & Sequence
 - Mermaid `sequenceDiagram` or numbered step flow with `file:line` citations.
@@ -275,7 +275,7 @@ Mechanical checks to configure in the new repo *before* feature implementation b
 # Migration, Parity & Verification Plan — <App Name>
 
 ## 1. Feature-Parity & Traceability Matrix
-*Every feature in `.work/features.tsv` MUST have a row here, one ID per row.*
+*Every feature in `.work/features.tsv` MUST have a row here, one ID per row. Under each feature, add a row (`F-01.1`, `F-01.2`, ...) for every screen, operation, stored entity and edge case in its spec, so nothing is lost inside a feature marked done.*
 | Feature ID | Feature / Sub-Feature | Legacy Surface | Target Component / Route | Parity Mode (Exact / Improved / Cut) | Oracle / Verification Check |
 | --- | --- | --- | --- | --- | --- |
 

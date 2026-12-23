@@ -45,7 +45,7 @@ NEEDS MANAGER: <blockers, user decisions, or "none">
 2. Identify entry points, routes, handlers, schemas, auth, jobs, config, build and CI well enough to see the subsystem boundaries.
 3. Write `.work/slices.tsv`, one `slice-name<TAB>path-pattern` per line. `*` matches across `/`, and the first matching line wins, so put specific patterns first. Slice along subsystem boundaries. Keep tests with the code they cover, because they document behaviour. A slice name becomes a file name: lowercase with hyphens.
    Aim for 35k–60k tokens per slice, merging small neighbouring subsystems. Every slice costs a worker and part of the manager's context, so a 10k slice is waste.
-4. Files with no migration value (vendored or generated code the inventory missed) go in a slice named `skip`. Report what you skipped.
+4. Put design docs and decision records with the code they describe, because they state intent. Files with no migration value (vendored or generated code, stale plans) go in a slice named `skip`. Report what you skipped.
 5. Run `pack.py slices --repo <repo>` until nothing is unassigned or oversized. A single file over the limit gets its own slice.
 
 If there are more than about 40 slices, prefix slice names with an area (`billing-invoices`, `billing-tax`) and list the areas in your report.
@@ -83,6 +83,8 @@ Libraries, services and infrastructure this slice depends on
 Performance, reliability, security, observability, compliance and scale facts, external interfaces, packaging
 ## Dependencies
 Other slices this one calls or is called by
+## Open questions
+Anything left `unknown`, and why
 ## Runtime questions
 What static reading could not settle, and each suspected defect, as something to run and observe
 ```
@@ -99,18 +101,18 @@ In every case, install tooling outside the pack or remove it afterwards (no `nod
 
 ## Role: Cataloguer
 
-Read `## Candidate features` from every note. Merge duplicates and features that span slices, and split any that hide two user goals. Every candidate must end up in exactly one feature. Write `.work/features.tsv` with this header row and tab-separated columns:
+Read `## Candidate features` from every note. Merge duplicates and features that span slices, and split any that hide two user goals. Every candidate must end up in exactly one feature. Write `.work/features.tsv` with this header row and tab-separated columns. `file` is the name the feature writer must use, so other documents can link to it before it exists:
 
 ```text
-id	name	slices	check
-F-01	Password sign-in	auth,web-login	full
+id	name	slices	check	file
+F-01	Password sign-in	auth,web-login	full	F-01-password-sign-in.md
 ```
 
-`slices` is comma-separated. `check` is `full` when the feature touches authentication, payments, permissions or data migration, otherwise `sample`. If the file already has rows (large repos run area by area), keep the existing IDs and continue the numbering.
+`slices` is comma-separated. `check` is `full` when the feature touches authentication, payments, permissions or data migration, otherwise `sample`. Keep related features next to each other, because writers take them in runs of about five. If the file already has rows (large repos run area by area), keep the existing IDs and continue the numbering.
 
 ## Role: Feature writer
 
-For each assigned feature, write `01-functional-spec/F-XX-<feature>.md` using the feature template in `document-templates.md`. Work from the tech specs and notes of its slices plus `runtime.md`, and open source only to settle gaps. Include every UI state, validation rule, error case and side effect the evidence shows. A rebuild agent will see only this file and the target stack, so anything you omit will not be built.
+For each assigned feature, write its `file` from `features.tsv` under `01-functional-spec/`, using the feature template in `document-templates.md`. Work from the tech specs and notes of its slices plus `runtime.md`, and open source only to settle gaps. Include every UI state, validation rule, error case and side effect the evidence shows. A rebuild agent will see only this file and the target stack, so anything you omit will not be built.
 
 Then reread each file for technology leaks (languages, frameworks, libraries, databases, vendors) and restate them in domain terms.
 
@@ -127,19 +129,20 @@ You own one document. Follow its template in `document-templates.md`. Gather inp
 | `05-tech-specs/README.md` | Tech spec headers; `features.tsv` |
 | `06-state-machines.md` | Notes: State machines; section 3 of `verification-and-parity.md` |
 | `07-target-architecture-and-stack.md` | `.work/decisions.md`, `.work/research/`, 03 |
-| `08-migration-and-parity-plan.md` | `features.tsv`, 04, 06, 07, `oracle/`; sections 2 and 4 of `verification-and-parity.md`. Include every open question from `state.md`. |
+| `08-migration-and-parity-plan.md` | `features.tsv`, `01-functional-spec/`, 04, 06, 07, `.work/decisions.md`, `oracle/`; notes: Open questions; sections 2 and 4 of `verification-and-parity.md`. Include every open question from `state.md`. |
 | `INDEX.md` | `runtime.md` for the drive command and doctor check, `features.tsv`, all document headers |
 
 **Target-side fields** in 02, 04 and 06 (target NFRs and constraints, "Target Fix in Rebuild", "Target Encoding") are decisions the user has not made yet when those documents are first written. Write `TBD (after sign-off)`. If your assignment is to fill them in, take the values from `.work/decisions.md` and 07, and leave measured legacy baselines and observed constraints as they are.
 
 ## Role: Checker
 
-You did not write what you are checking; your job is to find where it is wrong. Judge against the source and runtime evidence, not against other pack documents.
+You did not write what you are checking; your job is to find where it is wrong. Judge facts against the source and runtime evidence, never against another pack document that may share the mistake.
 
 - **`sample` feature:** pick the 5 claims that would do most damage if wrong. Follow each to its source and confirm the source says so.
 - **`full` feature:** check every claim.
 - **Every feature:** also open its source files and look for behaviour the spec omits. Omissions are how parity is lost.
-- **Documents:** check 15 claims spread across the sections, plus internal consistency.
+- **Documents:** check every claim about authentication, payments, permissions or data migration, plus 15 others spread across the sections, and internal consistency.
+- **`oracle/`:** open every fixture and screenshot and look for unredacted personal data, session cookies and credentials. The script only recognises common token formats.
 - **07 and 08:** every stack choice traces to `.work/research/` and `.work/decisions.md`; data and auth migration is checked in full.
 
 Write `.work/checks/<assignment>.md`: per item, a verdict (`PASS` or `FAIL`), then each wrong claim or omission with what the document says, what the evidence shows, and the citation. A documented defect presented as normal behaviour, and a feature spec that contradicts a planned fix elsewhere in the pack, are both failures. Change nothing else. Report the pass and fail counts and which IDs failed.
@@ -158,7 +161,7 @@ Follow section 3 of `probe-and-research-guide.md` for your technologies. Use liv
 
 ## Role: Playback drafter
 
-Read section 4 of `probe-and-research-guide.md`, `.work/decisions.md`, the `.work/research/` files and `features.tsv`. Write `.work/playback.md`, at most 800 words in plain language, for the user to approve or correct.
+Read section 4 of `probe-and-research-guide.md`, `.work/decisions.md`, 02 for the legacy baselines, 04 for the bandaids, the `.work/research/` files and `features.tsv`. Write `.work/playback.md`, at most 800 words in plain language, for the user to approve or correct.
 
 ## Role: Mockup builder
 

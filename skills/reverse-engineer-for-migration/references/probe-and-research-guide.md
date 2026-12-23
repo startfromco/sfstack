@@ -92,4 +92,4 @@ When the interview frontier is empty and research is complete:
    - How 100% parity will be verified (oracle + tests).
    - Top 3–5 risks and open questions.
 2. **Optional Interactive HTML Mockups (Speedpainting):** If the rebuild changes the UI stack or modernizes the UX, offer to generate self-contained HTML mockups under `docs/reverse-engineering/mockups/` covering the 2–4 core user flows (including empty, loading, error, and populated states) so the user can click through and align visually before writing production code.
-3. **Explicit Sign-Off:** Ask the user to confirm shared understanding (or flag corrections) before finalizing target NFRs in `02-software-spec.md`, then `07-target-architecture-and-stack.md` and `08-migration-and-parity-plan.md`.
+3. **Explicit Sign-Off:** Ask the user to confirm shared understanding (or flag corrections) before any of it is written into the pack.

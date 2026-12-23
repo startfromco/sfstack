@@ -16,14 +16,16 @@ from pathlib import Path
 
 PACK = "docs/reverse-engineering"
 LIMIT = 60_000  # estimated tokens of source per slice
-SHOWN = 8       # examples printed per problem
+SHOWN = 8       # examples printed per problem; `check` saves the full list
+FULL = []
 
-SKIP_DIRS = {"node_modules", "vendor", "dist", "build", "target", ".git", ".venv", "venv",
-             "__pycache__", ".next", "coverage", "Pods", "DerivedData"}
+# Only names that are never hand-written code. `build/`, `vendor/` and the like can be real
+# source, so they are listed and the scout decides.
+SKIP_DIRS = {"node_modules", ".git", ".venv", "__pycache__", ".next", "Pods", "DerivedData"}
 LOCKS = {"package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "Cargo.lock",
          "poetry.lock", "uv.lock", "Gemfile.lock", "composer.lock", "go.sum", "Package.resolved"}
-CITE = re.compile(r"(?<![\w/:.@-])((?:[\w.@()\[\]$+-]+/)*[\w.@()\[\]$+-]*\.[A-Za-z]\w*):(\d+)(?:[-–](\d+))?")
-HOST = re.compile(r"[\w-]+(?:\.[\w-]+)*\.(?:com|io|dev|net|org|app|local|internal)")  # host:port, not a citation
+CITE = re.compile(r"(?<![\w/:.@-])((?:[\w.@()\[\]$+-]+/)*(?:[\w.@()\[\]$+-]*\.[A-Za-z]\w*|"
+                  r"\w*(?:Dockerfile|Makefile|Justfile|Procfile|Gemfile|Rakefile|Jenkinsfile))):(\d+)(?:[-–](\d+))?")
 SECRETS = re.compile(r"eyJ[\w-]{10,}\.[\w-]{10,}\.|AKIA[0-9A-Z]{16}|\b[sr]k_live_\w{10,}|"
                      r"\bgh[pousr]_\w{30,}|\$2[aby]\$\d\d\$[./\w]{40,}|-----BEGIN [A-Z ]*PRIVATE KEY")
 
@@ -83,11 +85,11 @@ def load_slices(work):
     for name, tokens, kind in inv:
         if kind == "skip":
             continue
-        # A pattern that is a literal path wins over glob reading: names may contain [id].
-        hit = next((s for s, pat in rules if name == pat or fnmatchcase(name, pat)), None)
+        # Brackets are literal: route folders are often named [id].
+        hit = next((s for s, pat in rules if fnmatchcase(name, pat.replace("[", "[[]"))), None)
         if hit:
             slices[hit].append((name, int(tokens)))
-        elif kind == "source":
+        else:
             orphans.append(name)
     return rules, slices, orphans
 
@@ -95,6 +97,7 @@ def load_slices(work):
 def problem(title, items):
     items = list(items)
     if items:
+        FULL.extend([f"## {title}", *(f"- {item}" for item in items), ""])
         print(f"FAIL {title}: {len(items)}")
         for item in items[:SHOWN]:
             print(f"  - {item}")
@@ -123,7 +126,7 @@ def slices_cmd(work, show):
     if len(work_slices) > max(3, 2 * fewest):
         print("NOTE slices are small: merge neighbours, each one costs a worker")
     bad = problem("oversized slices", oversized)
-    bad += problem("source files in no slice", orphans)
+    bad += problem("files in no slice", orphans)
     bad += problem("slices that match no files", sorted({s for s, _ in rules} - set(slices)))
     print("Slices OK" if not bad else "Slices need work")
     return 1 if bad else 0
@@ -144,23 +147,36 @@ def check(repo, pack, work, stage):
                    [s for s in slices if s != "skip" and not (pack / "05-tech-specs" / f"{s}.md").is_file()])
 
     table = work / "features.tsv"
-    ids = [r.split("\t")[0].strip() for r in read(table).splitlines()[1:] if r.strip()] if table.is_file() else []
+    rows = [[c.strip() for c in r.split("\t")] for r in read(table).splitlines()[1:] if r.strip()] if table.is_file() else []
+    bad += problem("features.tsv rows without 5 columns", ["\t".join(r) for r in rows if len(r) != 5])
+    rows = [r for r in rows if len(r) == 5]
+    ids = [r[0] for r in rows]
     bad += problem("features.tsv", [] if ids else ["missing or has no features"])
     bad += problem("duplicate feature IDs", [i for i, n in Counter(ids).items() if n > 1])
-    written = Counter(m.group(1) for p in fsd.glob("F-*.md") if (m := re.match(r"(F-\d+)", p.name)))
-    bad += problem("features without exactly one spec file", [i for i in ids if written[i] != 1])
-    bad += problem("feature files not in features.tsv", sorted(set(written) - set(ids)))
+    written = {p.name for p in fsd.glob("F-*.md")}
+    planned = {r[4] for r in rows}
+    bad += problem("feature spec files not written", sorted(planned - written))
+    bad += problem("feature files not in features.tsv", sorted(written - planned))
+    bad += problem("feature files with no link to a tech spec", [
+        n for n in sorted(planned & written) if "05-tech-specs/" not in read(fsd / n)])
 
     docs = [p for p in sorted(pack.rglob("*.md")) if ".work" not in p.relative_to(pack).parts]
     broken, links = [], []
     lengths = {}
+    names = list(repo_files(repo))
+    suffixes = {Path(n).suffix for n in names}
+    spaced = {n.replace(" ", "+"): n for n in names if " " in n}
     for doc in docs:
         rel = doc.relative_to(pack).as_posix()
         text = read(doc)
-        for m in CITE.finditer(text):
+        citable = text
+        for alias, name in spaced.items():
+            citable = citable.replace(name, alias)
+        for m in CITE.finditer(citable):
             path, last = m.group(1), int(m.group(3) or m.group(2))
-            if HOST.fullmatch(path) and not (repo / path).exists():
-                continue
+            path = spaced.get(path, path)
+            if "/" not in path and "." in path and Path(path).suffix not in suffixes:
+                continue  # host:port, not a citation
             if path not in lengths:
                 target = repo / path
                 lengths[path] = len(read(target).splitlines()) if target.is_file() else None
@@ -193,13 +209,20 @@ def check(repo, pack, work, stage):
 
     if stage == "final":
         plan = pack / "08-migration-and-parity-plan.md"
-        rows = "\n".join(x for x in read(plan).splitlines() if x.lstrip().startswith("|")) if plan.is_file() else ""
+        matrix = "\n".join(x for x in read(plan).splitlines() if x.lstrip().startswith("|")) if plan.is_file() else ""
         bad += problem("features with no parity-matrix row",
-                       [i for i in ids if not re.search(rf"\b{re.escape(i)}\b", rows)])
+                       [i for i in ids if not re.search(rf"\b{re.escape(i)}\b", matrix)])
         bad += problem("target fields still pending", [
             f"{p.name}:{n}" for p in docs if p.parent == pack
-            for n, line in enumerate(read(p).splitlines(), 1) if re.search(r"\bTBD\b|\bprovisional\b", line)])
+            for n, line in enumerate(read(p).splitlines(), 1) if re.search(r"\bTBD\b", line)])
 
+    labels = Counter()
+    for name in planned & written:
+        line = next((x for x in read(fsd / name).splitlines() if "Evidence" in x), "")
+        labels.update(k for k in ("verified (runtime)", "inferred (static)", "unknown") if k in line)
+    print("Feature evidence: " + ", ".join(f"{k} {n}" for k, n in labels.items()))
+    (work / "checks").mkdir(exist_ok=True)
+    (work / "checks" / "pack-check.md").write_text("\n".join(FULL) or "No problems.\n", encoding="utf-8")
     print(f"{stage} check: {'PASS' if not bad else str(bad) + ' problems'} ({len(ids)} features, {len(docs)} documents)")
     return 1 if bad else 0
 
