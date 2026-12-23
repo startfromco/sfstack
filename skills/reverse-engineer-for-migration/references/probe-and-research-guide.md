@@ -2,6 +2,8 @@
 
 Never guess the user's target architecture or tech stack. Interview the user systematically until every decision branch is settled, verify every proposed technology against current documentation before committing, and confirm shared understanding before finalizing `07-target-architecture-and-stack.md`.
 
+Section 1 and 2 are for preparing and running the interview, section 3 for researchers, section 4 for the playback.
+
 ---
 
 ## 1. Design-Tree Interview Protocol
@@ -9,7 +11,7 @@ Never guess the user's target architecture or tech stack. Interview the user sys
 Model the target architecture decisions as a **design tree** where settled answers unlock downstream questions. Work the tree in **rounds**:
 
 1. **Ask only the current frontier** — questions whose prerequisites are already answered. Do not ask downstream questions that depend on an unanswered question in the same round.
-2. **Never ask for facts you can look up.** Inspect the repo, package manifests, or public docs yourself. Reserve questions strictly for human decisions, priorities, and constraints.
+2. **Never ask for facts you can look up.** The interview preparer settles these from the repo, manifests or public docs first. Reserve questions strictly for human decisions, priorities, and constraints.
 3. **Format every question cleanly:**
    - Number each question (`Q1`, `Q2`, ...).
    - Provide a concise, concrete **recommended answer** grounded in what you observed in the codebase.

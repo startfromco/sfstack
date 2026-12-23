@@ -1,6 +1,8 @@
 # Document Templates & Checklists
 
-Use these compact, high-signal templates for every file under `docs/reverse-engineering/`. Prefer tables, Mermaid diagrams, and machine-checkable criteria over walls of prose. Cite `file:line` or runtime observations on every factual claim.
+Use these compact, high-signal templates for every file under `docs/reverse-engineering/`. Prefer tables, Mermaid diagrams, and machine-checkable criteria over walls of prose. Cite `path/from/repo/root:line` or runtime observations on every factual claim; `01-functional-spec/` links to tech spec sections instead.
+
+Read only the section for the document you own. Sections: `INDEX.md`, `01-functional-spec/`, `02`, `03`, `04`, `05-tech-specs/`, `06`, `07`, `08`.
 
 ---
 
@@ -18,7 +20,7 @@ Use these compact, high-signal templates for every file under `docs/reverse-engi
 
 | File | Mode | Purpose | Load When... |
 | --- | --- | --- | --- |
-| `01-functional-spec.md` | Tech-Agnostic Reference | Exhaustive features, UI, API, data, auth, packaging | Designing or verifying any feature |
+| `01-functional-spec/` | Tech-Agnostic Reference | Exhaustive features, UI, API, data, auth, packaging | Designing or verifying a feature: its `README.md` plus that one `F-XX` file |
 | `02-software-spec.md` | Requirements | System FRs, NFRs, interfaces, acceptance criteria | Setting performance, security, or SLA targets |
 | `03-architecture.md` | Current How | C4/component boundaries, runtime topology, data flows | Understanding how the legacy app is structured |
 | `04-existing-stack.md` | Current Inventory | Stack, versions, third-party deps, bandaids & git hotspots | Avoiding legacy traps & planning replacements |
@@ -36,9 +38,11 @@ Use these compact, high-signal templates for every file under `docs/reverse-engi
 
 ---
 
-## `01-functional-spec.md` (Functional Specification Document — Strictly Technology-Agnostic)
+## `01-functional-spec/` (Functional Specification Document — Strictly Technology-Agnostic)
 
-**Hard Rule — Zero Tech Leaks:** Do not name programming languages, frameworks, UI libraries, database products, ORMs, cloud vendors, or package names anywhere in this file. Describe behavior, contracts, data semantics, and user interactions purely in domain terms so any coding agent can rebuild the app in any target stack.
+**Hard Rule — Zero Tech Leaks:** Do not name programming languages, frameworks, UI libraries, database products, ORMs, cloud vendors, or package names anywhere in this folder. Describe behavior, contracts, data semantics, and user interactions purely in domain terms so any coding agent can rebuild the app in any target stack.
+
+### `01-functional-spec/README.md`
 
 ```markdown
 # Functional Specification Document (FSD) — <App Name>
@@ -60,11 +64,21 @@ For each conceptual entity:
 - **Relationships & Cardinality:** 1:1, 1:N, M:N, cascade/soft-delete rules.
 - **Retention, Privacy & Invariants:** PII classification, retention period, deletion semantics, cross-field invariants.
 
-## 4. Feature Catalog (Organised by Feature)
-Repeat this block for EVERY feature (`F-01`, `F-02`, ...):
+## 4. Feature Index
+| ID | Feature | User Goal | File |
+| --- | --- | --- | --- |
 
-### F-XX: <Feature Name>
-- **Evidence:** `verified (runtime)` | `inferred (static)` | `unknown` (source pointers kept in `05-tech-specs/`; for `unknown`, state why and add to Open Questions)
+## 5. Packaging, Configuration & Distribution (Technology-Agnostic)
+- **Deliverable Artifacts:** Web app, desktop app, mobile app, CLI binary, background worker, public API, SDK, etc.
+- **Runtime Configuration:** Logical configuration knobs (without vendor-specific env var formats unless contractually external).
+- **Operational Modes:** Offline support, single-tenant vs. multi-tenant, self-hosted vs. managed.
+```
+
+### `01-functional-spec/F-XX-<feature>.md` (one per feature)
+
+```markdown
+# F-XX: <Feature Name>
+- **Evidence:** `verified (runtime)` | `inferred (static)` | `unknown` (for `unknown`, state why), with links to the `../05-tech-specs/` sections that hold the source citations
 - **User Goal & Business Rules:** Numbered, falsifiable rules governing this feature.
 - **User Interface (Screens, Components & Interactions):**
   - Screens/views and navigation entry points.
@@ -80,13 +94,9 @@ Repeat this block for EVERY feature (`F-01`, `F-02`, ...):
 - **Data Read / Written:** Conceptual entities and invariants enforced.
 - **Edge Cases & Acceptance Criteria:** Concrete Given/When/Then scenarios.
 
-## 5. Packaging, Configuration & Distribution (Technology-Agnostic)
-- **Deliverable Artifacts:** Web app, desktop app, mobile app, CLI binary, background worker, public API, SDK, etc.
-- **Runtime Configuration:** Logical configuration knobs (without vendor-specific env var formats unless contractually external).
-- **Operational Modes:** Offline support, single-tenant vs. multi-tenant, self-hosted vs. managed.
 ```
 
-**Tech-Leak Self-Audit:** Run a grep or manual pass over `01-functional-spec.md` for current stack names (React, Vue, Next, FastAPI, Express, Postgres, MySQL, Mongo, Redis, Prisma, SQLAlchemy, AWS, Docker, etc.). Remove every match.
+**Tech-Leak Self-Audit:** `scripts/pack.py check` scans this folder for the names in `.work/tech-terms.txt`. Also read for leaks a word list misses, such as framework concepts described without naming the framework.
 
 ---
 
@@ -99,7 +109,7 @@ Repeat this block for EVERY feature (`F-01`, `F-02`, ...):
 - Table mapping Requirement ID (`FR-01`, ...) -> Feature ID (`F-XX`) -> Priority (Must/Should/Could) -> Verification Method (Oracle / E2E / Contract / Formal).
 
 ## 2. Non-Functional Requirements (NFRs)
-For each NFR, record **Measured Legacy Baseline** (observed or inferred) separately from **Target Requirement**. During Phase 3, leave Target as `provisional` or `TBD — pending user interview`. Finalize Target values only after Phase 4–6 sign-off.
+For each NFR, record **Measured Legacy Baseline** (observed or inferred) separately from **Target Requirement**. Leave Target as `TBD (after sign-off)` until the user has signed off.
 - **Performance & Latency:** p50/p95/p99, payload limits, cold-start/startup budgets, concurrency (baseline vs. target).
 - **Reliability & Availability:** Error budgets, idempotency, retry/backoff, graceful degradation, backup/RPO/RTO.
 - **Security:** Encryption in transit/at rest, secret management, CSRF/XSS/SSRF/injection defenses, session security, dependency hygiene.
@@ -112,8 +122,8 @@ For each NFR, record **Measured Legacy Baseline** (observed or inferred) separat
 
 ## 4. System Constraints & Acceptance Criteria
 Separate observed facts from rebuild decisions:
-- **Observed Constraints (legacy):** Operational, legal, contractual, or technical constraints evidenced in the codebase, configs, or runtime. Keep these intact; do not mark them `provisional` or overwrite them in Phase 6.
-- **Target Constraints & Acceptance Criteria:** Rebuild-era budgets, SLAs, and release sign-off criteria. During Phase 3 mark these `provisional` / `TBD — pending user interview`; replace only these provisional *target* rows in Phase 6 after sign-off.
+- **Observed Constraints (legacy):** Operational, legal, contractual, or technical constraints evidenced in the codebase, configs, or runtime. Keep these intact when target values are filled in.
+- **Target Constraints & Acceptance Criteria:** Rebuild-era budgets, SLAs, and release sign-off criteria. Write `TBD (after sign-off)` until the user has signed off, then replace only these target rows.
 ```
 
 ---
@@ -162,6 +172,8 @@ Separate observed facts from rebuild decisions:
 ## 2. Legacy Anti-Patterns, Bandaids & Git-History Hotspots
 *Purpose: Prevent the rebuild from copying legacy workarounds into the new stack.*
 
+Leave "Target Fix in Rebuild" as `TBD (after sign-off)` until `07` exists; "Root Cause" is filled in now.
+
 | ID | Category | Location (`file:line` or Commit) | Observed Band-Aid / Failure Mode | Root Cause | Target Fix in Rebuild |
 | --- | --- | --- | --- | --- | --- |
 | DEBT-01 | Type/Lint Suppression | `src/...:42` | `@ts-ignore` hiding nullable union | Missing boundary validation | Parse at API boundary with strict schema |
@@ -172,12 +184,12 @@ Separate observed facts from rebuild decisions:
 
 ## `05-tech-specs/` (Deep Per-Subsystem Technical Specifications)
 
-Create `05-tech-specs/README.md` indexing one file per major subsystem or feature domain. Each file follows:
+`05-tech-specs/README.md` indexes the files: slice, purpose, features covered. There is one file per slice, and it holds the source evidence for the whole pack. Each follows:
 
 ```markdown
 # Tech Spec: <Subsystem / Feature Name>
 
-- **Covers Features:** `F-XX`, `F-YY`
+- **Purpose:** One sentence (feature IDs are mapped in `README.md`, because they are assigned after this file is written)
 - **Source Files:** List of exact files and key symbols
 - **Evidence Status:** `verified (runtime)` | `inferred (static)` | `unknown` (for `unknown`, state why and add to Open Questions)
 
@@ -220,7 +232,7 @@ Repeat for each state machine (`SM-01`, ...):
   | --- | --- | --- | --- | --- |
 - **Invariants (Must Always Hold):** Numbered falsifiable statements.
 - **Illegal States & Legacy Bugs Found:** Impossible or broken combinations currently representable in the legacy code (e.g., `paid = true` while `status = "cancelled"`).
-- **Target Encoding:** How the target stack makes illegal states unrepresentable (discriminated unions, DB check constraints, explicit reducer/statechart).
+- **Target Encoding:** `TBD (after sign-off)` until `07` exists. Then: how the target stack makes illegal states unrepresentable (discriminated unions, DB check constraints, explicit reducer/statechart).
 
 ## 3. Selective Formal Verification & Property-Testing Candidates
 - Identify the **1–2 highest-risk stateful subsystems** (skip simple CRUD) where TLA+ model checking or property-based testing will catch race conditions or invariant violations before migration.
@@ -263,7 +275,7 @@ Mechanical checks to configure in the new repo *before* feature implementation b
 # Migration, Parity & Verification Plan — <App Name>
 
 ## 1. Feature-Parity & Traceability Matrix
-*Every feature in `01-functional-spec.md` MUST appear here.*
+*Every feature in `.work/features.tsv` MUST have a row here, one ID per row.*
 | Feature ID | Feature / Sub-Feature | Legacy Surface | Target Component / Route | Parity Mode (Exact / Improved / Cut) | Oracle / Verification Check |
 | --- | --- | --- | --- | --- | --- |
 

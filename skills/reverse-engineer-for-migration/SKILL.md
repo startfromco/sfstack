@@ -5,125 +5,142 @@ description: Use ONLY when an existing codebase is present and readable in conte
 
 # Reverse-Engineer Codebase for Migration
 
-Turn an existing codebase into a complete, verifiable migration specification pack under `docs/reverse-engineering/`. A downstream coding agent given this pack and the approved target stack must be able to rebuild the application from scratch with 100% feature parity and prove equivalence against the legacy system.
+Turn an existing codebase into a verifiable migration specification pack under `docs/reverse-engineering/`. A coding agent given this pack and the approved target stack must be able to rebuild the application with 100% feature parity and prove equivalence against the legacy system.
 
-## Precondition: Codebase Required (Hard Gate)
+**You are the manager.** Subagents ("workers") do all the analysis, running, research, writing and checking. You plan, dispatch, track progress, talk to the user, and hold sign-off.
 
-This skill **only** runs when an actual codebase is present and readable in context (an open workspace/repository, an accessible local path, or directly attached source files).
+## Preconditions (Hard Gate)
 
-1. Before starting Phase 1, verify you can list and read real source files from the target repository.
-2. **If no codebase is in context, stop immediately.** Do not guess, extrapolate, or generate any specification document from a verbal description, PRD alone, screenshot, or general knowledge.
-3. Ask the user to provide or open the codebase (local path, workspace, or repository URL to inspect) and wait until source files are confirmed readable before proceeding.
+Check both before anything else. If either fails, stop and tell the user what is missing.
 
-## Core Principles
+1. **A real codebase is readable.** List the target repository's top-level files to confirm. A verbal description, PRD, screenshot or general knowledge is not a substitute: ask for a local path, workspace or repository URL and wait.
+2. **You can dispatch subagents that read, run commands and write files.** Doing this work in one context exhausts it partway through and loses the evidence, so there is no single-agent fallback.
 
-- **Evidence over guessing.** Cite `file:line`, git commits, or observed runtime output for every non-trivial claim. Label each claim `verified (runtime)`, `inferred (static)`, or `unknown`. Never invent behavior.
-- **Separate "what" from "how".** Keep `01-functional-spec.md` 100% technology-agnostic. Put current implementation details in Existing Stack, Architecture, and Tech Specs, and future choices in Target Architecture and Stack.
-- **Inverted Pyramid of Constraints.** Push guarantees as high up the hierarchy as possible: (1) target architecture and typed APIs, (2) schemas, linters, CI gates, and executable checks, (3) concise specs, (4) human review. Pair prose requirements with machine-checkable acceptance criteria and contracts.
-- **Fix root causes, not legacy bandaids.** Catalog existing hacks, lint/type suppressions, and git-revert hotspots so the rebuild eliminates them instead of porting them forward.
-- **Shift left and prove it works.** Boot and exercise the real app whenever feasible to capture runtime ground truth and golden oracle fixtures.
-- **Context-window discipline.** Keep documents modular, scannable, and table/diagram-driven under `docs/reverse-engineering/`, indexed by a lean `INDEX.md` so rebuild agents load only the slice they need per task.
+## Manager Context Budget
+
+Each manager session must fit in a 200k-token context without relying on compaction. Source code is what fills a context, so it only ever enters a worker's.
+
+**Budget by worker count.** Each worker costs you about 1.5k tokens (brief, report, bookkeeping) on top of about 25k at the start. Expect a run to need: slices + 2 per 5 features + about 30. Up to 75 workers fits in one session. Above that, plan session breaks at the end of Phase 2 or 3, or between areas, and tell the user so when you ask for approval.
+
+**You read:** this file, `.work/state.md`, `.work/interview.md`, `.work/decisions.md`, `.work/playback.md`, worker reports, and the output of `scripts/pack.py`. When the user asks about something specific, have a worker answer it, or read just that section of the finished document.
+
+**Workers read everything else:** source, git history, app output, web pages, the files in `references/`, and the pack documents.
+
+**Dispatch by path.** Workers read their own instructions, so a brief is a few lines of pointers:
+
+```text
+Read <skill-dir>/references/worker-guide.md: "Rules for every worker" and "Role: <role>". Follow them.
+Repo: <absolute path>   (pack: docs/reverse-engineering in the repo)
+Assignment: <slice name, feature IDs, or document>
+You own (write only these): <paths>
+Extra context: <one or two lines, only if this worker needs something not on disk>
+```
+
+**Reports are capped at 150 words** (format in the worker guide): status, files written, counts, blockers. If a report runs long or pastes findings, act on its status and leave the detail on disk.
+
+**One owner per file.** Two workers never write the same file at the same time.
+
+**At most 5 workers at once.** Within a phase, start the next as one finishes. Only one worker at a time may run the legacy app, because ports and databases collide.
+
+**When a worker fails:** `SPLIT` means the assignment was too big, so dispatch the parts it proposes. `BLOCKED` or a missing file means one fresh worker with the blocker stated. If that fails too, record it in `state.md` as an open question and continue.
+
+### Progress file
+
+Keep `docs/reverse-engineering/.work/state.md` current: source commit, current phase, user approvals, and one line per assignment (`pending` / `running` / `done` / `open`). It is what makes a run survive a lost or full context, and it is only useful if it is true at the moment the session dies. So put the update in the same step as the dispatch: write `running` lines for the workers you are about to start and `done` for those that have reported, then dispatch.
+
+- **On start:** if `state.md` exists, resume from it. Verify that the files marked `done` exist, and redispatch anything marked `running`.
+- **When you have dispatched 75 workers in this session**, or compaction has happened: finish the current batch, update `state.md`, then ask the user to continue in a new session.
 
 ## Deliverable Layout
 
-Write all outputs under `docs/reverse-engineering/`:
-
 ```text
 docs/reverse-engineering/
-├── INDEX.md                             # Lean entry map, feature index, drive command, reading order
-├── 01-functional-spec.md                # Strictly tech-agnostic FSD, organised by feature
-├── 02-software-spec.md                  # System-level FRs, NFRs, interfaces, constraints, acceptance criteria
-├── 03-architecture.md                   # Current C4/component architecture, boundaries, runtime topology
-├── 04-existing-stack.md                 # Current stack inventory + anti-patterns, bandaids & git hotspots
+├── INDEX.md                             # Entry map, feature index, drive command, reading order
+├── 01-functional-spec/                  # Strictly tech-agnostic FSD
+│   ├── README.md                        # Purpose, actors, auth, data model, packaging, feature index
+│   └── F-XX-<feature>.md                # One file per feature
+├── 02-software-spec.md                  # System FRs, NFRs, interfaces, constraints, acceptance criteria
+├── 03-architecture.md                   # Current C4/component architecture, boundaries, topology
+├── 04-existing-stack.md                 # Current stack inventory + anti-patterns, bandaids, git hotspots
 ├── 05-tech-specs/
 │   ├── README.md                        # Subsystem index
-│   └── <subsystem-or-feature>.md        # Deep technical specs per major subsystem/feature
-├── 06-state-machines.md                 # Explicit & implicit state machines, Mermaid statecharts, invariants
-├── 07-target-architecture-and-stack.md  # Researched, user-approved target architecture, stack & ADRs
-├── 08-migration-and-parity-plan.md      # Parity matrix, data/auth migration, oracle, adversarial tests, roadmap
-├── oracle/                              # Optional: runnable drive script, golden I/O fixtures, snapshots
-└── mockups/                             # Optional: interactive HTML mockups for core UI flows
+│   └── <slice>.md                       # Deep technical spec per slice; holds the file:line evidence
+├── 06-state-machines.md                 # Explicit and implicit state machines, statecharts, invariants
+├── 07-target-architecture-and-stack.md  # Researched, user-approved target architecture, stack, ADRs
+├── 08-migration-and-parity-plan.md      # Parity matrix, data/auth migration, oracle, roadmap
+├── oracle/                              # Drive script, golden fixtures, snapshots (when the app runs)
+├── mockups/                             # Optional HTML mockups for core UI flows
+└── .work/                               # Run state, worker notes and check results; not a deliverable
 ```
-
-Load the supporting guides as you enter each phase:
-- Templates and checklists for all 9 documents: `references/document-templates.md`
-- User interview and pre-commitment research protocol: `references/probe-and-research-guide.md`
-- Running the legacy app, behavioral oracle, adversarial tests, and state-machine verification: `references/verification-and-parity.md`
 
 ## Workflow
 
-Execute these 7 phases in order only after the Codebase Required precondition passes. Do not skip Phase 4 or Phase 5 before writing `07-target-architecture-and-stack.md`.
+Run the phases in order. Each ends when its **Done** line is true and `state.md` names the next phase as current.
 
-### Phase 1: Repo Reconnaissance & Git-History Mining
+### Phase 1: Scan and split
 
-1. Map the repository layout: entry points, routes/pages, API handlers, schemas/migrations, auth/session code, background jobs/queues, config, build/packaging, and CI pipelines.
-2. Mine git history (`git log`) for reverts, hotfix commits, and high-churn files. Bugs fixed twice almost always hide an unwritten business rule or fragile invariant.
-3. Hunt viral anti-patterns and bandaids: type/lint suppressions (`@ts-ignore`, `@ts-expect-error`, `eslint-disable`, `# noqa`, `#[allow(...)]`), swallowed errors, magic timeouts, and duplicated workarounds. Record each with `file:line` and its root-cause fix for `04-existing-stack.md`.
+Dispatch in parallel:
+- **Scout**: inventories the repo and splits it into slices of at most 60k tokens of source each, writing `.work/slices.tsv`.
+- **History miner**: finds reverts, hotfixes and churn hotspots, writing `.work/notes/history.md`.
 
-### Phase 2: Run & Probe the Codebase (Runtime Ground Truth)
+Then run `python3 <skill-dir>/scripts/pack.py slices --repo <repo>`. It prints slice sizes and any unassigned files; send problems back to a scout.
 
-Read `references/verification-and-parity.md` before running anything.
+**Ask the user once before the main batch.** Show the slices, the expected number of workers and sessions, and that the legacy app will be run locally. Wait for approval.
 
-1. Attempt to build, boot, and exercise the existing app safely in an isolated local environment (test suite, API endpoints, UI routes, CLI commands, DB inspection). Never touch production data or external write endpoints.
-2. Use runtime execution to resolve every ambiguity static reading leaves behind: actual response shapes, auth cookie/header behavior, validation errors, default values, seed data, and UI states.
-3. Record a single runnable drive command and doctor check in `INDEX.md` so downstream rebuild agents are not a "brain in a vat".
-4. Capture domain-matched golden oracle artifacts under `oracle/` (API snapshots, golden I/O fixtures, DB state diffs, UI screenshots/traces) for critical flows. **Redact secrets and PII before persisting** (tokens, cookies, password hashes, real emails/names/payment data → stable placeholders); prefer synthetic seed data. See `references/verification-and-parity.md`.
-5. If the app cannot boot locally (missing secrets, proprietary infra, broken native deps), document the exact blocker, what was attempted, and mark affected behaviors `inferred (static)` or `unknown`.
+**Large repos:** when slices alone exceed about 40, have the scout group slices into areas. Run Phase 2 and the catalogue step one area at a time, updating `state.md` after each, with a new session between areas.
 
-### Phase 3: Extract Current-State Documentation
+**Done:** every source file belongs to a slice, no slice is over the limit, and the user has approved.
 
-Read `references/document-templates.md` and write:
+### Phase 2: Analyse
 
-1. `01-functional-spec.md` (FSD) — exhaustive list of every feature organised by feature, covering functionality, UI (screens, components, states, interactions, flows, responsive and accessibility behavior), backend operations (inputs, outputs, contracts, errors, side effects), stored data (entities, relationships, constraints, retention, invariants), authentication and authorization (actors, roles, sessions, permissions, trust boundaries), and packaging/distribution.
-2. **Mandatory FSD Tech-Leak Check:** Scan `01-functional-spec.md` for framework, library, database brand, ORM, language, or vendor names (e.g., React, FastAPI, Postgres, Prisma, Redux, JWT library names, Docker). Rewrite any leak in technology-agnostic domain terms. A coding agent reading only `01-functional-spec.md` plus target stack choices must be able to rebuild the entire app cleanly.
-3. `02-software-spec.md` (SSD) — system-level FRs plus **measured legacy NFR baselines** (performance, security, reliability, observability, compliance, scalability), external interfaces, and observed constraints. Mark any *target* NFR, budget, or release criterion as `provisional` / `TBD — pending user interview`; do not invent signed-off targets here. Finalize them in Phase 6 after interview and sign-off.
-4. `03-architecture.md` — current application architecture (C4/component Mermaid diagrams, module ownership, dependency boundaries, layering, runtime topology, data flows, packaging/deployment).
-5. `04-existing-stack.md` — complete inventory of languages, runtimes, frameworks, UI libs, databases, ORMs, auth providers, infra, build/CI, third-party APIs, exact versions, plus the **Legacy Anti-Patterns, Bandaids & Git-History Hotspots** table from Phase 1.
-6. `05-tech-specs/` — `README.md` plus one focused file per major subsystem or feature detailing data flows, algorithms, caching, queues/jobs, webhooks, external integrations, error handling, edge cases, and hidden business rules with `file:line` citations.
-7. `06-state-machines.md` — document both explicit and implicit state machines (status enums, boolean flag combinations, multi-step UI/payment/auth flows, async jobs). Include Mermaid `stateDiagram-v2` diagrams, transition tables (Event, Guard, Action, Next State), invariants, and illegal-state analysis. Selectively recommend TLA+ model checking or property-based testing for the 1–2 highest-risk stateful subsystems (skip simple CRUD).
+1. Dispatch one **analyst** per slice. Each writes `05-tech-specs/<slice>.md` and `.work/notes/<slice>.md`. Alongside them, dispatch one **runtime operator** with the assignment "boot".
+2. When both have finished, dispatch the **runtime operator** twice more, one after the other: "probe" settles the analysts' runtime questions and reproduces suspected defects, then "oracle" builds the replayable parity oracle. They are separate workers because one worker doing both runs short and leaves the oracle thin. If boot was blocked, skip both; affected behaviour stays `inferred (static)`.
 
-### Phase 4: Probe the User on Target Architecture & Stack
+**Done:** every slice has both files, and `.work/notes/runtime.md` holds either a working drive command or the exact blocker. If the app runs, `oracle/` holds saved outputs and a comparison command that has been seen to pass and to fail.
 
-Read `references/probe-and-research-guide.md` and interview the user before making any target architecture decisions.
+### Phase 3: Document the current state
 
-1. Map target decisions as a **design tree** and work it in **rounds**.
-2. In each round, ask only the current **frontier** (questions whose prerequisites are settled). Number every question, give a concrete recommended answer, and word it so "yes" accepts the recommendation.
-3. Never ask the user for facts you can observe in the repo or look up in documentation. Reserve questions strictly for decisions, constraints, and priorities.
-4. Continue for as many rounds as needed until the frontier is empty: parity bar, target backend/runtime, data/storage, frontend/UI direction, auth/identity, packaging/hosting, scale/compliance, team constraints, NFR/SLA targets, and non-goals.
+1. Dispatch the **cataloguer**. It merges candidate features from all notes and assigns the global `F-XX` IDs in `.work/features.tsv`. It runs alone because every later worker relies on those IDs.
+2. Dispatch **feature writers** (about 5 related features each) and one **document author** each for: `01-functional-spec/README.md`, `02-software-spec.md`, `03-architecture.md`, `04-existing-stack.md`, `06-state-machines.md`, `05-tech-specs/README.md`.
+3. Run `pack.py check --repo <repo> --stage spec`.
+4. Dispatch **checkers** (about 5 features each, plus one for documents 02, 03, 04 and 06). They are always different workers from the authors. Mark features touching authentication, payments, permissions or data migration as `full`; the rest are `sample`.
+5. Send failures from steps 3 and 4 to fix workers by pointing at the check file, then recheck. After two rounds, record what remains as an open question.
 
-### Phase 5: Research Before Committing
+**Done:** the spec check passes and every feature has a checker verdict, or its gap is an open question.
 
-Before locking any target architecture or stack choice:
+### Phase 4: Interview the user
 
-1. Verify current official documentation, stable versions, maintenance status, and licensing for every proposed core dependency. Never commit from stale training memory.
-2. Check compatibility across the chosen stack (runtime + framework + ORM + auth + UI library + deployment target) and identify known migration pitfalls from the existing stack.
-3. If research reveals a risk, incompatibility, or superior option, present the evidence and trade-offs to the user and resolve it before proceeding.
+Only you can talk to the user, so a worker prepares and you ask.
 
-### Phase 6: Shared Understanding, Optional UI Mockups & Sign-Off
+1. Dispatch the **interview preparer**. It writes `.work/interview.md`: the decision tree, with a recommended answer for each question grounded in the pack.
+2. Ask in **rounds**. Each round holds only the **frontier**: questions whose prerequisites are settled. Number them, give the recommendation, and word them so "yes" accepts it. Ask for decisions and priorities; have a worker look up any fact.
+3. After each round, append the answers to `.work/decisions.md`.
 
-1. Play back the full rebuild plan in plain words ("in my own words"): app scope, parity bar, intentional changes or cuts, target architecture and stack, UI/UX direction, data/auth migration approach, NFR/SLA targets, and top risks.
-2. If the migration changes UI/UX or introduces a new frontend stack, offer to generate self-contained interactive HTML mockups under `docs/reverse-engineering/mockups/` for core user flows so the user can visually align before any production code is written.
-3. Wait for explicit user sign-off on the shared understanding. Do not silently assume unresolved branches.
-4. **Finalize `02-software-spec.md`:** Replace every `provisional` / `TBD` *target* NFR, target constraint, and acceptance criterion with the signed-off values from the interview. Keep measured legacy baselines and observed legacy constraints intact and clearly labeled — never overwrite them with interview targets.
-5. Write `07-target-architecture-and-stack.md` including verified stack table, target C4 architecture, ADRs, rejected alternatives, and day-one Inverted Pyramid guardrails (types, lints, CI gates) to bake into the new repo.
+**Done:** every branch in `interview.md` has the user's answer or their acceptance of the default.
 
-### Phase 7: Migration Plan, Parity Matrix & Quality Gate
+### Phase 5: Research before committing
 
-1. Write `08-migration-and-parity-plan.md` using `references/document-templates.md` and `references/verification-and-parity.md`:
-   - **Feature-Parity & Traceability Matrix** mapping every feature, UI screen, API operation, data entity, and edge case in the FSD to its target component and verification check.
-   - **Data & Auth Migration Strategy** (schema mapping, cutover/downtime strategy, password/session/token migration).
-   - **Behavioral Oracle & Differential Verification Plan** (using the legacy app and `oracle/` fixtures to prove parity).
-   - **Adversarial & Fault-Injection Scenarios** for critical flows (network failures, race conditions, malformed inputs, partial writes, duplicate events).
-   - **Risk Register, Open Questions & Assumptions, and Phased Migration Roadmap**.
-2. Write `docs/reverse-engineering/INDEX.md` with the feature map, runnable legacy drive command, document index, and agent reading order.
-3. Run the **Final Quality Gate** before handing off:
-   - [ ] An actual codebase in context was verified and read before Phase 1.
-   - [ ] Zero framework/library/language leaks in `01-functional-spec.md`.
-   - [ ] Every feature in `01-functional-spec.md` has a row in the Feature-Parity Matrix in `08-migration-and-parity-plan.md`.
-   - [ ] Every claim carries `file:line`, git SHA, or runtime evidence (or is marked `unknown`).
-   - [ ] Oracle fixtures under `oracle/` are redacted (no live tokens, password hashes, or real PII).
-   - [ ] All legacy bandaids/suppressions from `04-existing-stack.md` have a target root-cause resolution.
-   - [ ] Implicit state machines are documented with invariants and illegal-state checks in `06-state-machines.md`.
-   - [ ] Target NFRs/constraints in `02-software-spec.md` are finalized (no remaining `provisional`/`TBD` target rows after sign-off); observed legacy baselines/constraints remain intact.
-   - [ ] All target stack choices in `07-target-architecture-and-stack.md` were verified via current docs and explicitly signed off by the user.
-   - [ ] Every file linked from `INDEX.md` exists and is non-empty.
+1. Dispatch one **researcher** per group of related technologies, then one for compatibility across the whole stack. They check live official sources and write `.work/research/<topic>.md`.
+2. If a report flags a conflict, risk or clearly better option, take it to the user as another round and record the answer.
+
+**Done:** every proposed core technology has a verified version and source, and no conflict is unresolved.
+
+### Phase 6: Shared understanding and sign-off
+
+1. Dispatch the **playback drafter** to write `.work/playback.md`. Show it to the user: scope, parity bar, cuts, target stack, UI direction, data and auth migration, NFR targets, top risks.
+2. If the UI is changing, offer HTML mockups of the core flows, built by a **mockup builder**.
+3. **Wait for the user's explicit sign-off.** Record it with the date in `.work/decisions.md`.
+4. Dispatch one **document author** for `07-target-architecture-and-stack.md`. When it finishes, dispatch one more to fill in the target-side fields of `02-software-spec.md`, `04-existing-stack.md` and `06-state-machines.md`.
+
+**Done:** sign-off is recorded, 07 exists, and no target field is still pending.
+
+### Phase 7: Migration plan and quality gate
+
+1. Dispatch one **document author** for `08-migration-and-parity-plan.md`, then one for `INDEX.md`.
+2. Run `pack.py check --repo <repo> --stage final`.
+3. Dispatch **checkers** for 07 with 08 (every stack choice traces to research and a recorded decision; data and auth migration checked in full) and for whatever changed in 02, 04 and 06.
+4. Fix and recheck as in Phase 3.
+
+**Done:** the final check passes and every checker verdict is a pass or a listed open question.
+
+Leave the pack uncommitted unless the user asked for a commit. Hand off with: where the pack is, feature count, how much was verified at runtime versus read from source, every open question, and any check that did not pass.
