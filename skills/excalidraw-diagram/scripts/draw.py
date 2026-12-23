@@ -736,17 +736,19 @@ def refit(elements, browser):
 
 
 def measured(elements, browser):
-    """Copies whose text boxes have their real size: a hand-edited file may store an old one."""
+    """Copies whose text boxes cover what is drawn: a hand-edited file may store an old size.
+
+    Excalidraw aligns each line inside the stored width, but always draws down from the stored y.
+    """
     texts = [e for e in elements if e["type"] == "text" and e["text"].strip() and not e.get("isDeleted")]
     sizes = browser.call("measure", [{"text": e["text"], "size": e["fontSize"], "family": e["fontFamily"],
                                       "wrap": 0} for e in texts])
     real = {}
     for e, size in zip(texts, sizes):
         shift = {"left": 0, "center": 0.5, "right": 1}.get(e.get("textAlign"), 0)
-        drop = {"top": 0, "middle": 0.5, "bottom": 1}.get(e.get("verticalAlign"), 0)
         h = (e["text"].count("\n") + 1) * e["fontSize"] * e["lineHeight"] if e.get("lineHeight") else size["h"]
         real[e["id"]] = {**e, "x": e["x"] + (e["width"] - size["w"]) * shift, "width": size["w"],
-                         "y": e["y"] + (e["height"] - h) * drop, "height": h}
+                         "height": h}
     return [real.get(e["id"], e) for e in elements]
 
 
