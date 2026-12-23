@@ -7,6 +7,7 @@ the manager agent reads it, so long lists are capped.
   pack.py check     --repo R --stage spec|final
 """
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -183,7 +184,8 @@ def check(repo, pack, work, stage):
                 continue  # host:port, not a citation
             if path not in lengths:
                 target = repo / path
-                inside = target.resolve().is_relative_to(repo)  # not /tmp/a.md or ../a.md
+                # Rejects /tmp/a.md and ../a.md. Compares the written path: a tracked symlink may point outside.
+                inside = Path(os.path.normpath(target)).is_relative_to(repo)
                 lengths[path] = len(read(target).splitlines()) if inside and target.is_file() else None
             if lengths[path] is None:
                 broken.append(f"{rel}: {m.group(0)} (no such file)")
