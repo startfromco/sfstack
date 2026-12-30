@@ -27,6 +27,14 @@ npx skills update
 | [repo-cleanup](skills/repo-cleanup/SKILL.md) | Audit branches, worktrees, PRs and issues; delete merged (incl. squash-merged) and dead branches, close landed or stale PRs and already-fixed issues, after you approve the plan. |
 | [reverse-engineer-for-migration](skills/reverse-engineer-for-migration/SKILL.md) | Reverse-engineer an existing codebase (required in context) into a tech-agnostic Functional Spec, architecture/state-machine docs, researched target stack plan, and behavioral oracle for a 100% feature-parity rebuild. |
 
+## Rules
+
+Cursor-format rule files (`.mdc`) in `rules/`. The skills CLI does not install them; copy the file into your project.
+
+| Rule | Applies to | Description |
+| ---- | ---------- | ----------- |
+| [avoid-use-effect](rules/avoid-use-effect.mdc) | `*.tsx`, `*.jsx` | Prefer event handlers, ref callbacks, `use`, Actions and `useEffectEvent` over `useEffect`, with good and bad examples. |
+
 ## Add a skill
 
 1. Copy `skills/_template/` to `skills/<skill-name>/`. The folder name should match the skill name.

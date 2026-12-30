@@ -1,0 +1,308 @@
+---
+description:
+globs: *.tsx,*.jsx
+alwaysApply: false
+
+---
+### Avoid useEffect
+
+[You Might Not Need `useEffect`](https://react.dev/learn/you-might-not-need-an-effect)
+
+Instead of using `useEffect`, use ref callbacks, event handlers with
+`flushSync`, css, `useSyncExternalStore`, etc.
+
+```tsx
+// This example was ripped from the docs:
+// ✅ Good
+function ProductPage({ product, addToCart }) {
+	function buyProduct() {
+		addToCart(product)
+		showNotification(`Added ${product.name} to the shopping cart!`)
+	}
+
+	function handleBuyClick() {
+		buyProduct()
+	}
+
+	function handleCheckoutClick() {
+		buyProduct()
+		navigateTo('/checkout')
+	}
+	// ...
+}
+
+// ❌ Avoid
+function ProductPage({ product, addToCart }) {
+	useEffect(() => {
+		if (product.isInCart) {
+			showNotification(`Added ${product.name} to the shopping cart!`)
+		}
+	}, [product])
+
+	function handleBuyClick() {
+		addToCart(product)
+	}
+
+	function handleCheckoutClick() {
+		addToCart(product)
+		navigateTo('/checkout')
+	}
+	// ...
+}
+```
+
+### Newer React APIs that replace Effects
+
+These need React 19 (`useEffectEvent` needs 19.2). Check the project's React
+version before you use them.
+
+#### DOM setup and teardown: ref callback with cleanup
+
+Since React 19 a ref callback can return a cleanup function, so work tied to a
+DOM node no longer needs `useRef` plus `useEffect`.
+
+```tsx
+// ✅ Good
+function autoplayWhenVisible(node: HTMLVideoElement) {
+	const observer = new IntersectionObserver(([entry]) => {
+		if (entry.isIntersecting) void node.play()
+		else node.pause()
+	})
+	observer.observe(node)
+
+	return () => {
+		observer.disconnect()
+	}
+}
+
+function Video({ src }) {
+	return <video ref={autoplayWhenVisible} src={src} />
+}
+
+// ❌ Avoid
+function Video({ src }) {
+	const ref = useRef<HTMLVideoElement>(null)
+
+	useEffect(() => {
+		const node = ref.current
+		// misses the node if it is rendered later, e.g. behind a condition
+		if (!node) return
+
+		const observer = new IntersectionObserver(([entry]) => {
+			if (entry.isIntersecting) void node.play()
+			else node.pause()
+		})
+		observer.observe(node)
+
+		return () => {
+			observer.disconnect()
+		}
+	}, [])
+
+	return <video ref={ref} src={src} />
+}
+```
+
+Keep the ref callback stable (module-level function or `useCallback`). An inline
+arrow is a new function on every render, so React runs the cleanup and the
+callback again each time.
+
+#### Data fetching: `use` with Suspense
+
+```tsx
+// ✅ Good
+function Comments({ commentsPromise }) {
+	const comments = use(commentsPromise)
+	return <CommentList comments={comments} />
+}
+
+function Post({ post, commentsPromise }) {
+	return (
+		<article>
+			<PostBody post={post} />
+			<Suspense fallback={<Spinner />}>
+				<Comments commentsPromise={commentsPromise} />
+			</Suspense>
+		</article>
+	)
+}
+
+// ❌ Avoid
+function Comments({ postId }) {
+	const [comments, setComments] = useState(null)
+
+	useEffect(() => {
+		let ignore = false
+		fetchComments(postId).then((data) => {
+			if (!ignore) setComments(data)
+		})
+
+		return () => {
+			ignore = true
+		}
+	}, [postId])
+
+	if (!comments) return <Spinner />
+	return <CommentList comments={comments} />
+}
+```
+
+The promise must be the same one across renders. Create it in a route loader, a
+Server Component or a cache, not inside the component that calls `use`. If the
+project has a data library (framework loaders, TanStack Query), use that.
+
+#### Form submission: Actions and `useActionState`
+
+```tsx
+// ✅ Good
+function NewsletterForm() {
+	const [error, submitAction, isPending] = useActionState(
+		async (_previousError, formData) => {
+			const result = await subscribe(formData.get('email'))
+			return result.error ?? null
+		},
+		null,
+	)
+
+	return (
+		<form action={submitAction}>
+			<input type="email" name="email" required />
+			<button type="submit" disabled={isPending}>
+				Subscribe
+			</button>
+			{error ? <p role="alert">{error}</p> : null}
+		</form>
+	)
+}
+
+// ❌ Avoid
+function NewsletterForm() {
+	const [email, setEmail] = useState('')
+	const [isPending, setIsPending] = useState(false)
+	const [error, setError] = useState(null)
+
+	// a submit is an event, not something to synchronize with
+	useEffect(() => {
+		if (!isPending) return
+
+		subscribe(email).then((result) => {
+			setError(result.error ?? null)
+			setIsPending(false)
+		})
+	}, [isPending, email])
+
+	return (
+		<form
+			onSubmit={(event) => {
+				event.preventDefault()
+				setIsPending(true)
+			}}
+		>
+			<input
+				type="email"
+				value={email}
+				onChange={(event) => setEmail(event.target.value)}
+			/>
+			<button type="submit" disabled={isPending}>
+				Subscribe
+			</button>
+			{error ? <p role="alert">{error}</p> : null}
+		</form>
+	)
+}
+```
+
+For instant feedback while the action runs, add `useOptimistic` instead of
+copying server state into local state with an Effect.
+
+### When `useEffect` is appropriate
+
+There are a lot more examples in the docs. `useEffect` is not banned or
+anything. There are just better ways to handle most cases.
+
+Here's an example of a situation where `useEffect` is appropriate:
+
+```tsx
+// ✅ Good
+useEffect(() => {
+	const controller = new AbortController()
+
+	window.addEventListener(
+		'keydown',
+		(event: KeyboardEvent) => {
+			if (event.key !== 'Escape') return
+
+			// do something based on escape key being pressed
+		},
+		{ signal: controller.signal },
+	)
+
+	return () => {
+		controller.abort()
+	}
+}, [])
+```
+
+#### Reading the latest props or state in an Effect: `useEffectEvent`
+
+When an Effect is the right tool but part of it should not re-run the Effect,
+move that part into an Effect Event (React 19.2).
+
+```tsx
+// ✅ Good
+function ChatRoom({ roomId, theme }) {
+	const onConnected = useEffectEvent(() => {
+		showNotification('Connected!', theme)
+	})
+
+	useEffect(() => {
+		const connection = createConnection(roomId)
+		connection.on('connected', () => {
+			onConnected()
+		})
+		connection.connect()
+
+		return () => {
+			connection.disconnect()
+		}
+	}, [roomId])
+	// ...
+}
+
+// ❌ Avoid: reconnects every time `theme` changes
+function ChatRoom({ roomId, theme }) {
+	useEffect(() => {
+		const connection = createConnection(roomId)
+		connection.on('connected', () => {
+			showNotification('Connected!', theme)
+		})
+		connection.connect()
+
+		return () => {
+			connection.disconnect()
+		}
+	}, [roomId, theme])
+	// ...
+}
+
+// ❌ Avoid: silencing the linter leaves a stale `theme`
+function ChatRoom({ roomId, theme }) {
+	useEffect(() => {
+		const connection = createConnection(roomId)
+		connection.on('connected', () => {
+			showNotification('Connected!', theme)
+		})
+		connection.connect()
+
+		return () => {
+			connection.disconnect()
+		}
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [roomId])
+	// ...
+}
+```
+
+Call an Effect Event only from inside an Effect or another Effect Event. Do not
+call it during render, call it from an event handler or pass it to another
+component. Do not use it to hide a dependency the Effect should react to.
