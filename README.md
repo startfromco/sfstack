@@ -33,7 +33,7 @@ Cursor-format rule files (`.mdc`) in `rules/`. The skills CLI does not install t
 
 | Rule | Applies to | Description |
 | ---- | ---------- | ----------- |
-| [avoid-use-effect](rules/avoid-use-effect.mdc) | `*.tsx`, `*.jsx` | Prefer event handlers, ref callbacks, `use`, Actions and `useEffectEvent` over `useEffect`, with good and bad examples. |
+| [avoid-use-effect](rules/avoid-use-effect.mdc) | `**/*.tsx`, `**/*.jsx` | Prefer event handlers, ref callbacks, `use`, Actions and `useEffectEvent` over `useEffect`, with good and bad examples. |
 
 ## Add a skill
 
